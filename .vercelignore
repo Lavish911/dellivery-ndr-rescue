@@ -1,0 +1,11 @@
+.git/
+.env*
+node_modules/
+dist/
+.data/
+*.log
+*.jsonl
+*.zip
+coverage/
+test-results/
+.railway/

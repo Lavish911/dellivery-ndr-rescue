@@ -5,18 +5,32 @@ import { transaction } from './db.ts'
 
 const base = 'https://d2fx6o52qv8n2b.cloudfront.net/v1/'
 export type Feed = 'open' | 'closed'
-const event = z.object({
-  ndr_id: z.string().min(1), awb: z.string().min(1), brand: z.string(),
-  reason_code: z.string(), attempt_no: z.number().int(), attempted_at: z.iso.datetime({ offset: true }),
-  customer: z.object({ preferred_language: z.string().nullish() }),
-  status: z.enum(['open','closed']).optional()
-}).transform(x => ({
-  ndr_id: x.ndr_id, awb: x.awb, brand: x.brand, reason: x.reason_code, attempt_no: x.attempt_no,
-  attempted_at: x.attempted_at, language: x.customer.preferred_language ?? null, status: x.status
-}))
+const event = z
+  .object({
+    ndr_id: z.string().min(1),
+    awb: z.string().min(1),
+    brand: z.string(),
+    reason_code: z.string(),
+    attempt_no: z.number().int(),
+    attempted_at: z.iso.datetime({ offset: true }),
+    customer: z.object({ preferred_language: z.string().nullish() }),
+    status: z.enum(['open', 'closed']).optional(),
+  })
+  .transform((x) => ({
+    ndr_id: x.ndr_id,
+    awb: x.awb,
+    brand: x.brand,
+    reason: x.reason_code,
+    attempt_no: x.attempt_no,
+    attempted_at: x.attempted_at,
+    language: x.customer.preferred_language ?? null,
+    status: x.status,
+  }))
 const pageSchema = z.object({
-  page: z.number().int().positive(), next_page: z.number().int().positive().nullable(),
-  data: z.array(event), total: z.number().int().nonnegative()
+  page: z.number().int().positive(),
+  next_page: z.number().int().positive().nullable(),
+  data: z.array(event),
+  total: z.number().int().nonnegative(),
 })
 export type Report = z.output<typeof event>
 export type Page = z.output<typeof pageSchema>
@@ -32,19 +46,30 @@ export function budget(db: Pool, tenant: string): Budget {
   return {
     async take(background) {
       for (;;) {
-        const wait = await transaction(db, async c => {
+        const wait = await transaction(db, async (c) => {
           await c.query('SELECT pg_advisory_xact_lock(765, hashtext($1))', [tenant])
-          await c.query(`DELETE FROM request_slot WHERE tenant=$1
-            AND reserved_at <= clock_timestamp() - interval '61 seconds'`, [tenant])
-          const { rows: [r] } = await c.query(`
+          await c.query(
+            `DELETE FROM request_slot WHERE tenant=$1
+            AND reserved_at <= clock_timestamp() - interval '61 seconds'`,
+            [tenant],
+          )
+          const {
+            rows: [r],
+          } = await c.query(
+            `
             SELECT count(*)::int AS total, count(*) FILTER(WHERE background)::int AS bg,
               extract(epoch FROM min(reserved_at) + interval '61 seconds' - clock_timestamp()) * 1000 AS first_ms,
               (SELECT extract(epoch FROM resume_at - clock_timestamp()) * 1000
                FROM pause_until WHERE tenant=$1) AS pause_ms
-            FROM request_slot WHERE tenant=$1`, [tenant])
+            FROM request_slot WHERE tenant=$1`,
+            [tenant],
+          )
           if (Number(r.pause_ms) > 0) return Number(r.pause_ms)
           if (r.total >= 30 || (background && r.bg >= 20)) return Math.max(10, Number(r.first_ms))
-          await c.query('INSERT INTO request_slot (tenant,background) VALUES ($1,$2)', [tenant, background])
+          await c.query('INSERT INTO request_slot (tenant,background) VALUES ($1,$2)', [
+            tenant,
+            background,
+          ])
           return 0
         })
         if (!wait) return
@@ -52,10 +77,12 @@ export function budget(db: Pool, tenant: string): Budget {
       }
     },
     async pause(ms) {
-      await db.query(`INSERT INTO pause_until VALUES ($1,clock_timestamp() + $2 * interval '1 millisecond')
+      await db.query(
+        `INSERT INTO pause_until VALUES ($1,clock_timestamp() + $2 * interval '1 millisecond')
         ON CONFLICT (tenant) DO UPDATE SET resume_at=greatest(pause_until.resume_at,excluded.resume_at)`,
-      [tenant, ms])
-    }
+        [tenant, ms],
+      )
+    },
   }
 }
 
@@ -71,7 +98,9 @@ export function tms(key: string, limit: Budget, request = fetch, delay = sleep) 
     for (let attempt = 0; ; attempt++) {
       await limit.take(background)
       const response = await request(base + 'ndr?' + query, {
-        headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(12000), redirect: 'error'
+        headers: { Authorization: 'Bearer ' + key },
+        signal: AbortSignal.timeout(12000),
+        redirect: 'error',
       }).catch(() => null)
       if (response?.ok) {
         const data = await response.json().catch(() => undefined)
@@ -82,7 +111,8 @@ export function tms(key: string, limit: Budget, request = fetch, delay = sleep) 
         }
       } else if (response) {
         await response.body?.cancel().catch(() => {})
-        if (response.status === 429) await limit.pause(retryAfter(response.headers.get('retry-after')))
+        if (response.status === 429)
+          await limit.pause(retryAfter(response.headers.get('retry-after')))
         else if (response.status < 500) throw new TmsError('TMS HTTP ' + response.status)
       }
       if (attempt >= 4) throw new TmsError('TMS retries exhausted')
@@ -91,9 +121,14 @@ export function tms(key: string, limit: Budget, request = fetch, delay = sleep) 
     }
   }
   return {
-    get retries() { return retries },
+    get retries() {
+      return retries
+    },
     async page(feed: Feed, page: number) {
-      const p = await read(new URLSearchParams({ status: feed, page: String(page), per_page:'50' }), true)
+      const p = await read(
+        new URLSearchParams({ status: feed, page: String(page), per_page: '50' }),
+        true,
+      )
       if (p.page !== page || (p.next_page !== null && p.next_page <= page)) {
         throw new TmsError('Unexpected pagination')
       }
@@ -101,8 +136,11 @@ export function tms(key: string, limit: Budget, request = fetch, delay = sleep) 
     },
     async lookup(awb: string) {
       const p = await read(new URLSearchParams({ awb }), false)
-      return p.data.filter(x => x.awb === awb && x.status === 'open')
-        .sort((a,b) => Date.parse(b.attempted_at) - Date.parse(a.attempted_at))[0] ?? null
-    }
+      return (
+        p.data
+          .filter((x) => x.awb === awb && x.status === 'open')
+          .sort((a, b) => Date.parse(b.attempted_at) - Date.parse(a.attempted_at))[0] ?? null
+      )
+    },
   }
 }

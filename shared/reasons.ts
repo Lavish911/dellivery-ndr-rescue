@@ -3,11 +3,14 @@ export const reasons = {
   ADDRESS_ISSUE: 'Address issue',
   FUTURE_DELIVERY_REQUESTED: 'Future delivery',
   CUSTOMER_REFUSED: 'Delivery refused',
-  COD_NOT_READY: 'Cash unavailable'
+  COD_NOT_READY: 'Cash unavailable',
 }
 
 export const languages: Record<string, string> = {
-  hi: 'Hindi', en: 'English', ta: 'Tamil', hinglish: 'Hinglish'
+  hi: 'Hindi',
+  en: 'English',
+  ta: 'Tamil',
+  hinglish: 'Hinglish',
 }
 
 export type Conversation = {
