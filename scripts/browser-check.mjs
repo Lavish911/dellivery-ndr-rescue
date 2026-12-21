@@ -21,6 +21,7 @@ try {
   await page.setContent(
     `<style>body{font:11pt/1.48 Arial;color:#233e38}
     h1{font-size:20pt;color:#126450}h2{font-size:14pt;break-after:avoid}
+    h2:nth-of-type(3){break-before:page}
     th,td{padding:6px;border-bottom:1px solid #ccd9d3;text-align:left;vertical-align:top}
     p,li,tr{break-inside:avoid}table{border-collapse:collapse;font-size:10pt}
     th:first-child{min-width:108px}table th{background:#eaf6f1}li{margin:6px 0}</style>` + note,
@@ -35,6 +36,22 @@ try {
   console.log('Discovery A4 pages', pages)
   assert(pages === 1 || pages === 2)
   await page.goto(host)
+  const response = await page.request.get(new URL('/api/inbox', host).href)
+  assert.equal(response.status(), 200)
+  const { items } = await response.json()
+  assert(items.length > 30)
+  for (const item of items) {
+    assert.deepEqual(Object.keys(item).sort(), [
+      'attempt_no',
+      'attempted_at',
+      'awb',
+      'brand',
+      'id',
+      'language',
+      'opening',
+      'reason',
+    ])
+  }
   const reports = page.locator('.report')
   await reports.first().waitFor({ timeout: 30000 })
   const snapshot = async (name) => {
@@ -55,6 +72,7 @@ try {
   assert((await page.locator('.copy').innerText()).includes(target))
   const firstText = await page.locator('.bubble p').first().innerText()
   assert(firstText.length > 15)
+  assert.equal(firstText, items.find((x) => x.awb === target).opening)
   await page.getByLabel('Customer reply', { exact: true }).fill('Tomorrow afternoon?')
   await page.getByLabel('Preview reply', { exact: true }).click()
   assert.equal(await page.locator('.outgoing').count(), 1)
@@ -71,6 +89,11 @@ try {
   assert.equal(await reports.first().locator('.tag').innerText(), 'Address issue')
   await page.getByLabel('Next page').click()
   assert((await page.locator('.pagination').innerText()).includes('31–'))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(host + '/#missing-conversation')
+  await page.reload()
+  await page.getByText('This report is no longer open. Choose another shipment.').waitFor()
+  assert.equal(await page.locator('.chat').count(), 0)
   assert.deepEqual(errors, [])
   console.log(
     'Passed desktop and mobile inbox, lookup, preview isolation, deep link, filtering and paging',

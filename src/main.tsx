@@ -398,7 +398,7 @@ function App() {
   useEffect(() => {
     void refresh()
   }, [])
-  const current = data?.items.find((c) => c.id === selected) ?? data?.items[0]
+  const current = selected ? data?.items.find((c) => c.id === selected) : data?.items[0]
   function choose(c: Conversation) {
     setSelected(c.id)
     setMobile(true)
@@ -454,7 +454,11 @@ function App() {
           ) : (
             <div className="empty">
               <Package size={38} />
-              <strong>Waiting for the first import</strong>
+              <strong>
+                {selected
+                  ? 'This report is no longer open. Choose another shipment.'
+                  : 'Waiting for the first import'}
+              </strong>
             </div>
           )}
         </main>
