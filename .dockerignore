@@ -1,0 +1,13 @@
+.git
+.github
+.env*
+*.jsonl
+*.zip
+.data
+node_modules
+coverage
+dist
+build
+*.log
+.vercel
+.railway

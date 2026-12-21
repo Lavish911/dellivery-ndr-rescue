@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+coverage/
+.env*
+!.env.example
+*.log
+*.jsonl
+*.zip
+*.db*
+.data/
+*.tsbuildinfo
+.vercel/
+.railway/
+.DS_Store
+playwright-report/
+test-results/

@@ -1,0 +1,10 @@
+.env*
+.git/
+.data/
+node_modules/
+*.jsonl
+*.zip
+dist/
+build/
+*.log
+.vercel/
