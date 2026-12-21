@@ -1,0 +1,39 @@
+{
+  "name": "dellivery-ndr-rescue",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "tenant": "node scripts/tenant.mjs",
+    "migrate": "node --env-file-if-exists=.env server/cli.ts migrate",
+    "sync": "node --env-file-if-exists=.env server/cli.ts sync",
+    "lookup": "node --env-file-if-exists=.env server/cli.ts lookup",
+    "start": "node --env-file-if-exists=.env server/main.ts",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --env-file-if-exists=.env --test tests/*.test.ts",
+    "check": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "express": "^5.1.0",
+    "lucide-react": "^0.560.0",
+    "pg": "^8.16.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "marked": "^18.4.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.0"
+  }
+}
