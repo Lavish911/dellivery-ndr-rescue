@@ -49,6 +49,12 @@ export const normalize = (s: string) =>
     .replace(/[!.,?।]+$/u, '')
     .trim()
 export function isStop(text: string) {
+  if (
+    /^(?:please\s+)?stop(?:\s*[,;:।!?]\s*|\s+(?:all|further)\s+(?:calls|messages|contact)\b)|^(?:please\s+)?(?:don't|don’t|do not)\s+(?:text|call|message|contact)\s+me\b/u.test(
+      normalize(text),
+    )
+  )
+    return true
   const t = normalize(text).replace(/[,،]+/gu, ' ').replace(/\s+/g, ' ').trim()
   if (/(?:^|[.!?।]\s*)stop[.!?।](?:\s|$)/u.test(t)) return true
   return /^(?:please )?s[\s.]*t[\s.]*o[\s.]*p(?: please| now)?$|(?:^|\s)(?:stop(?:\s+(?:sending|messaging|texting|contacting|calling|messages|sms|bhejna))|unsubscribe|opt[ -]?out|do not contact|don't message|bhejna band karo|message mat (?:karo|bhejo))\b|(?:मैसेज|संदेश|संपर्क).*(?:बंद|मत|नहीं)|^(?:बंद करो|रोकें)$|(?:செய்தி|தொடர்பு).*(?:வேண்டாம்|நிறுத்த|அனுப்பாதீர்கள்)/u.test(
@@ -56,6 +62,9 @@ export function isStop(text: string) {
   )
 }
 export const affirmative = (s: string) =>
+  /^(?:yes[, ]+go ahead please|yes[, ]+please (?:confirm|book it)|please confirm|ok(?:ay)?[, ]+confirmed|haanji|ji haan|bilkul sahi hai|जी हाँ|जी हां|हाँ कर दीजिए|जी ठीक है|ஆம் செய்யுங்கள்|சரி உறுதி)$/u.test(
+    normalize(s).replace(/[,،]/gu, '').trim(),
+  ) ||
   /^(?:yes(?:[ ,]+(?:correct|please|confirm(?:ed)?|book it|that['’]s right|that works|go ahead|do it))?|ok(?:ay)?|confirm(?:ed)?|correct|go ahead|book it|sounds good|that works|ha+a?n?(?:[ ,]+(?:sahi hai|ji|kar do|confirm|theek hai))?|sahi hai|theek hai|हाँ|हां|हाँ सही है|हां सही है|ठीक है|सही है|कर दीजिए|ஆம்|ஆம் சரி|சரி|உறுதி)$/u.test(
     normalize(s).replace(/[,،]/gu, '').trim(),
   )
@@ -63,12 +72,12 @@ export const affirmative = (s: string) =>
 const datePatterns: [number, RegExp][] = [
   [2, /\b(?:the )?day after tomorrow\b|\bparso[n]?\b|परसों?|நாளை\s*மறுநாள்|நாளைமறுநாள்/gu],
   [0, /\b(?:today|aaj)\b|आज|இன்று/gu],
-  [1, /\b(?:tomorrow|tmrw|tmr|kal)\b|कल|நாளை/gu],
+  [1, /\b(?:tomorrow|tomorow|tommorow|tmrw|tmr|tmw|kal)\b|कल|நாளை/gu],
 ]
 const slots: [Slot, RegExp][] = [
-  ['morning', /\b(?:morning|subah|subha|savera)\b|सुबह|सवेरे|காலை/u],
+  ['morning', /\b(?:morning|mrng|mornin|subah|subha|savera|saveray)\b|सुबह|सवेरे|காலை/u],
   ['afternoon', /\b(?:afternoon|noon|dopahar|dopehar|dophar)\b|दोपहर|மதியம்|பிற்பகல்/u],
-  ['evening', /\b(?:evening|shaa?m)\b|शाम|மாலை/u],
+  ['evening', /\b(?:evening|evng|eve|shaa?m)\b|शाम|மாலை/u],
 ]
 const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 export type Intent =
@@ -107,6 +116,17 @@ export function parse(text: string, prior?: string | null, now = new Date()): Pa
   const [date] = dates
   const windows = slots.filter(([, re]) => re.test(t)).map(([window]) => window)
   const [slot] = windows
+  if (
+    (date || slot) &&
+    (/\b(?:tomorrow|today|morning|evening|afternoon) (?:is |will |does )?(?:not|won['’]?t|doesn['’]?t|isn['’]?t|can['’]?t)\b|\b(?:kal|parso|aaj|subah|shaa?m|dopahar) (?:ko |mein )?(?:nahi|nhi|mat)\b|(?:कल|परसों|सुबह|शाम|दोपहर)\s*(?:को |में )?(?:नहीं|मत)|(?:நாளை|காலை|மாலை|மதியம்)\s*(?:முடியாது|வேண்டாம்)/u.test(
+      t,
+    ) ||
+      (/\b(?:not available|won['’]?t be (?:home|available)|out of town|unavailable|can['’]?t receive)\b/u.test(
+        t,
+      ) &&
+        !/\b(?:instead|but|try|come|deliver)\b/u.test(t)))
+  )
+    return result('invalid', 'Rejected schedule')
   if (
     dates.size > 1 ||
     windows.length > 1 ||

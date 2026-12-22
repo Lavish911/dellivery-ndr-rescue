@@ -17,11 +17,17 @@ app.all('/api/eval/conversations', route('start'))
 app.all('/api/eval/conversations/:id/messages', route('message'))
 app.all('/api/chat', route('chat'))
 app.use(express.static('dist'))
-void recover(runtime()).catch(() => console.error('Recovery postponed'))
-setInterval(
-  () => void sweep(runtime()).catch(() => console.error('Reminder scan postponed')),
-  60000,
-).unref()
+async function followUps() {
+  try {
+    await recover(runtime(), undefined, 3)
+    await sweep(runtime())
+  } catch {
+    console.error('Follow-up cycle postponed')
+  } finally {
+    setTimeout(followUps, 60000).unref()
+  }
+}
+void followUps()
 const port = Number(process.env.PORT || '3000')
 app.listen(port, process.env.HOST || '127.0.0.1', () => console.log('Desk listening on port', port))
 

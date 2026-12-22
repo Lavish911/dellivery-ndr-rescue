@@ -5,6 +5,7 @@ import { laboratory, type Input } from './pilot.ts'
 import { turn } from '../server/conversations.ts'
 import { permitted, policy } from '../server/brands.ts'
 import { sweep } from '../server/timers.ts'
+import { maintain } from '../server/maintenance.ts'
 import { phrase } from '../server/messages.ts'
 import { opener } from '../server/opener.ts'
 import { settings } from '../server/brands.ts'
@@ -134,7 +135,7 @@ test(
     c.advance(29)
     assert.equal(await c.tick(), 'skipped')
     c.advance(2)
-    await Promise.all([sweep(c.rt), c.tick()])
+    await Promise.all([sweep(c.rt, false), c.tick()])
     assert.equal((await c.read()).events.filter((e) => e.kind === 'reminder').length, 1)
     c.advance(60)
     assert.equal(await c.tick(), 'handoff')
@@ -156,6 +157,128 @@ test('manual owner, previous reply and suppression each interrupt the timer', op
     assert(!(await c.read()).events.some((e) => e.kind === 'reminder'))
   }
 })
+
+test(
+  'two scheduler triggers claim one cycle and open only a fresh eligible shipment',
+  options,
+  async () => {
+    const c = await lab.open(base)
+    const feed = async (input: Parameters<typeof fetch>[0]) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/ndr')) {
+        const data =
+          url.searchParams.get('status') === 'closed'
+            ? []
+            : ['fresh', 'old', 'opted', 'scheduled'].map((awb) => ({
+                awb,
+                ndr_id: awb,
+                attempt_no: 1,
+                brand: 'Example',
+                reason_code: 'COD_NOT_READY',
+                attempted_at: new Date(
+                  c.rt.now!().getTime() - (awb === 'old' ? 86400000 : 60000),
+                ).toISOString(),
+                customer: { preferred_language: 'hi' },
+                status: 'open',
+              }))
+        return Response.json({ page: 1, total: data.length, next_page: null, data })
+      }
+      const awb = url.pathname.split('/').at(-1)!
+      return Response.json({
+        ...c.view,
+        awb,
+        opted_out: awb === 'opted',
+        status: awb === 'scheduled' ? 'REATTEMPT_SCHEDULED' : 'NDR',
+      })
+    }
+    const rt = { ...c.rt, request: feed }
+    const results = await Promise.all([maintain(rt, false), maintain(rt, false)])
+    assert.equal(results.filter((r) => 'busy' in r).length, 1)
+    assert(results.every((r) => !r.failed))
+    const events = async () =>
+      (
+        await lab.db.query(
+          "SELECT ndr_id,phase,opened_at FROM conversation WHERE tenant=$1 AND ndr_id<>'TEST' ORDER BY ndr_id",
+          [rt.tenant],
+        )
+      ).rows
+    const rows = await events()
+    assert.deepEqual(
+      rows.map((r) => [r.ndr_id, r.phase, !!r.opened_at]),
+      [
+        ['fresh', 'collecting', true],
+        ['old', 'collecting', false],
+        ['opted', 'stopped', false],
+        ['scheduled', 'review', false],
+      ],
+    )
+    await sweep(rt, false)
+    assert.deepEqual(await events(), rows)
+    assert.equal(c.writes.length, 0)
+  },
+)
+
+test(
+  'background cycle verifies an interrupted write from TMS evidence with no new POST',
+  options,
+  async () => {
+    const c = await lab.open({ ...base, reason_code: 'FUTURE_DELIVERY_REQUESTED' })
+    await c.send('Tomorrow evening')
+    await c.send('Yes')
+    // Recreate the durable state just before the worker persisted the committed response.
+    await lab.db.query("UPDATE write_job SET status='pending' WHERE conversation_id=$1", [c.id])
+    await lab.db.query("UPDATE conversation SET phase='writing' WHERE id=$1", [c.id])
+    const result = await maintain(c.rt, false)
+    assert('recovery' in result && result.recovery?.processed === 1)
+    assert.equal((await c.read()).phase, 'scheduled')
+    assert.equal(c.writes.length, 1)
+  },
+)
+
+test(
+  'fresh paraphrases and corrections never authorize a rejected slot or a negated return',
+  options,
+  async () => {
+    for (const text of [
+      'Tomorrow morning does not work',
+      'kal shaam nahi',
+      'कल शाम नहीं',
+      'நாளை காலை முடியாது',
+      "I don't want to cancel",
+      'wapas mat bhejo',
+      'वापस नहीं भेजना',
+      'திருப்பி அனுப்ப வேண்டாம்',
+    ]) {
+      const c = await lab.open({ ...base, reason_code: 'CUSTOMER_NOT_REACHABLE' })
+      await c.send('tmrw mrng')
+      assert.equal((await c.read()).phase, 'confirming')
+      await c.send(text)
+      await c.send('yes')
+      assert.equal(c.writes.length, 0, text)
+    }
+  },
+)
+
+test(
+  'opt-out overrides edits and subsequent consent in mixed language messages',
+  options,
+  async () => {
+    for (const text of [
+      'STOP, tomorrow evening',
+      'Please stop all messages',
+      'Do not contact me again',
+    ]) {
+      const c = await lab.open(base)
+      await c.send('कल शाम')
+      await c.send(text)
+      assert.deepEqual(await c.send('जी हाँ'), [])
+      assert.deepEqual(
+        c.writes.map((w) => w.action),
+        ['opt-out'],
+      )
+    }
+  },
+)
 test(
   'unsupported language and disabled action require desk help. Brand changes block execution',
   options,

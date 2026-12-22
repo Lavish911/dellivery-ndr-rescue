@@ -1,7 +1,7 @@
-name: Process due chat reminders
+name: Check health, recover writes and follow up
 on:
   schedule:
-    - cron: '3-59/5 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 permissions: {}
 concurrency: delivery-reminders
@@ -10,7 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
+      - name: Verify public health
+        run: curl --fail --silent --show-error --max-time 20 --retry 2 https://dellivery-ndr-rescue-six.vercel.app/api/health
       - name: Run bounded reminder sweep
+        if: always()
         env:
           TOKEN: ${{ secrets.FOLLOWUP_SECRET }}
         run: |

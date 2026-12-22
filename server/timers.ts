@@ -20,14 +20,28 @@ const reminder = minutes(process.env.REMINDER_MINUTES, 30)
 const transfer = Math.max(reminder + 1, minutes(process.env.HANDOFF_MINUTES, 90))
 
 export async function openChannel(c: PoolClient, chat: Chat, now: Date) {
-  if (chat.opened_at || chat.replied_at || chat.stopped || chat.owner !== 'agent') return
+  if (
+    chat.opened_at ||
+    chat.replied_at ||
+    chat.stopped ||
+    chat.owner !== 'agent' ||
+    chat.status !== 'open' ||
+    chat.phase !== 'collecting'
+  )
+    return
   await c.query('UPDATE conversation SET opened_at=$2 WHERE id=$1', [chat.id, now])
-  await event(c, chat.id, randomUUID(), 'system', 'started', 'Chat opened · reminder armed')
+  await event(
+    c,
+    chat.id,
+    randomUUID(),
+    'system',
+    'started',
+    'Opening posted to chat · reminder armed',
+  )
 }
 
 function due(chat: Chat, now: Date) {
   if (
-    !chat.opened_at ||
     chat.replied_at ||
     chat.stopped ||
     chat.status !== 'open' ||
@@ -35,6 +49,10 @@ function due(chat: Chat, now: Date) {
     chat.owner !== 'agent'
   )
     return null
+  if (!chat.opened_at) {
+    const age = (now.getTime() - chat.attempted_at.getTime()) / 60000
+    return chat.version === 0 && age >= 0 && age < transfer ? 'opening' : null
+  }
   const age = (now.getTime() - chat.opened_at.getTime()) / 60000
   if (age >= transfer) return 'handoff'
   if (age >= reminder && !chat.reminded_at) return 'reminder'
@@ -57,7 +75,7 @@ export async function followUp(rt: Runtime, id: string) {
       }
       if (view.status !== 'NDR' || view.next_attempt || view.payment_mode === 'PREPAID_PENDING') {
         await c.query("UPDATE conversation SET phase='review',version=version+1 WHERE id=$1", [id])
-        await event(c, id, trace, 'system', 'review', 'Shipment changed before the reminder')
+        await event(c, id, trace, 'system', 'review', 'Shipment changed before outreach')
         return 'skipped'
       }
       if (action === 'handoff' || !policy(current.brand).languages.includes(current.locale)) {
@@ -65,8 +83,21 @@ export async function followUp(rt: Runtime, id: string) {
           "UPDATE conversation SET owner='desk',phase='handoff',version=version+1 WHERE id=$1",
           [id],
         )
-        await event(c, id, trace, 'system', 'handoff', 'No reply · assigned to delivery desk')
+        await event(
+          c,
+          id,
+          trace,
+          'system',
+          'handoff',
+          action === 'handoff'
+            ? 'No reply · assigned to delivery desk'
+            : 'Language needs desk assistance',
+        )
         return 'handoff'
+      }
+      if (action === 'opening') {
+        await openChannel(c, current, now)
+        return 'opening'
       }
       await c.query('UPDATE conversation SET reminded_at=$2 WHERE id=$1', [id, now])
       await event(c, id, trace, 'agent', 'reminder', phrase(current.locale, 'reminder'))
@@ -75,23 +106,25 @@ export async function followUp(rt: Runtime, id: string) {
   })
 }
 
-export async function sweep(rt: Runtime) {
+export async function sweep(rt: Runtime, includeSessions = true) {
   const { rows } = await rt.db.query(
     `SELECT c.id,c.tenant,e.handle FROM conversation c
  JOIN ndr n USING(tenant,ndr_id) LEFT JOIN eval_session e ON e.conversation_id=c.id
- WHERE (c.tenant=$1 OR e.expires_at>now()) AND n.status='open'
+ WHERE (c.tenant=$1 OR ($5 AND e.expires_at>now())) AND n.status='open'
  AND c.owner='agent' AND c.phase='collecting' AND c.replied_at IS NULL
- AND c.opened_at <= $2::timestamptz - make_interval(mins=>CASE WHEN c.reminded_at IS NULL THEN $3::int ELSE $4::int END)
+ AND (c.opened_at <= $2::timestamptz - make_interval(mins=>CASE WHEN c.reminded_at IS NULL THEN $3::int ELSE $4::int END)
+   OR (c.opened_at IS NULL AND c.version=0 AND c.tenant=$1 AND n.attempted_at <= $2
+       AND n.attempted_at > $2::timestamptz - make_interval(mins=>$4::int)))
  AND NOT EXISTS(SELECT 1 FROM suppression s WHERE s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb))
- ORDER BY c.opened_at LIMIT 12`,
-    [rt.tenant, clock(rt), reminder, transfer],
+ ORDER BY coalesce(c.opened_at,n.attempted_at),c.id LIMIT 12`,
+    [rt.tenant, clock(rt), reminder, transfer, includeSessions],
   )
-  const stats = { reminder: 0, handoff: 0, skipped: 0, failed: 0 }
+  const stats = { opening: 0, reminder: 0, handoff: 0, skipped: 0, failed: 0 }
   for (const r of rows) {
     try {
       const target = r.tenant === rt.tenant ? rt : (await session(rt, r.handle)).rt
       const result = await followUp(target, r.id)
-      if (result === 'reminder' || result === 'handoff') stats[result]++
+      if (result === 'reminder' || result === 'handoff' || result === 'opening') stats[result]++
       else stats.skipped++
     } catch {
       stats.failed++

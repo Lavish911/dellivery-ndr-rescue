@@ -32,6 +32,12 @@ export function interpret(text: string, chat: Chat, now: Date) {
   function decide() {
     if (p.intent === 'stop') return 'stop'
     if (
+      /\b(?:don['’]?t|do not|never|no) (?:want to )?(?:cancel|return|refuse|switch|pay online)|\b(?:cancel|return|wapas|vaapas) (?:mat|nahi|nhi)\b|वापस (?:नहीं|मत)|रद्द (?:नहीं|मत)|திருப்பி அனுப்ப வேண்டாம்/u.test(
+        s,
+      )
+    )
+      return 'decline'
+    if (
       /^(?:please )?(?:talk|speak|reply|respond) (?:to me )?in (?!hindi|tamil|english|hinglish)\p{L}+$/u.test(
         s,
       )
@@ -66,14 +72,10 @@ export function interpret(text: string, chat: Chat, now: Date) {
       /^(?:हाँ|हां)[, ]*पुष्टि(?: करता हूँ| करती हूँ)?$|^पुष्टि करें$|^ஆம் உறுதி$|^haan kar do$/.test(s)
     )
       return 'accept'
-    if (
-      /(?:don['’]?t|do not|never|no)\s+(?:cancel|return|switch|pay online)|वापस मत|रद्द मत|திருப்பி அனுப்ப வேண்டாம்|cancel (?:this |the )?(?:change|reschedule|slot|update|request)/iu.test(
-        s,
-      )
-    )
+    if (/cancel (?:this |the )?(?:change|reschedule|slot|update|request)/iu.test(s))
       return 'decline'
     if (
-      /(?:never|didn['’]?t|did not|haven['’]?t) (?:place|order)|not (?:my order|ordered)|order (?:hi )?nahi kiya|ऑर्डर नहीं|ஆர்டர் செய்யவில்லை/.test(
+      /(?:never|didn['’]?t|did not|haven['’]?t) (?:place|order)|not (?:my order|ordered)|order (?:hi )?n(?:ahi|hi) kiya|ऑर्डर नहीं|ऑर्डर ही नहीं|आर्डर नहीं|ஆர்டர் செய்யவில்லை|ஆர்டர் பண்ணவில்லை/.test(
         s,
       )
     )
@@ -85,7 +87,7 @@ export function interpret(text: string, chat: Chat, now: Date) {
     )
       return 'return'
     if (
-      /\b(?:prepaid|pay (?:it )?(?:online|now|by card|digitally)|online (?:pay|payment|kar)|upi|payment link|send (?:me )?(?:the )?link)\b|ऑनलाइन|यूपीआई|भुगतान लिंक|ஆன்லைன்|ஆன்லைனில்|இணைப்பு/.test(
+      /\b(?:prepaid|pay (?:it )?(?:online|now|by card|digitally)|online (?:pay|payment|kar)|upi|payment link|pay link|send (?:me )?(?:the )?link)\b|ऑनलाइन|यूपीआई|भुगतान लिंक|पेमेंट लिंक|ஆன்லைன்|ஆன்லைனில்|இணைப்பு/.test(
         s,
       )
     ) {

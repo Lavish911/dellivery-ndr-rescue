@@ -16,6 +16,9 @@ export function laboratory() {
   const tenants: string[] = []
   async function cleanup() {
     try {
+      await db.query('DELETE FROM sync_cursor WHERE tenant=ANY($1::text[])', [
+        tenants.map((t) => 'maintenance:' + t),
+      ])
       for (const table of [
         'conversation',
         'ndr',

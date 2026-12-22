@@ -175,13 +175,20 @@ export async function drive(rt: Runtime, job: Job) {
   }
 }
 
-export async function recover(rt: Runtime, conversationId?: string) {
+export async function recover(
+  rt: Runtime,
+  conversationId?: string,
+  limit = 50,
+  includeSessions = true,
+) {
   const { rows } = await rt.db.query(
-    `SELECT DISTINCT c.id,c.tenant,e.handle FROM write_job j
+    `SELECT c.id,c.tenant,e.handle FROM write_job j
     JOIN conversation c ON c.id=j.conversation_id LEFT JOIN eval_session e ON c.id=e.conversation_id
-    WHERE j.status='pending' AND (c.tenant=$1 OR e.expires_at>now())
-      AND ($2::uuid IS NULL OR c.id=$2) LIMIT 50`,
-    [rt.tenant, conversationId ?? null],
+    WHERE j.status='pending' AND (c.tenant=$1 OR ($4 AND e.expires_at>now()))
+      AND ($2::uuid IS NULL OR c.id=$2)
+    GROUP BY c.id,c.tenant,e.handle
+    ORDER BY bool_or(j.action='opt-out') DESC,min(j.updated_at) LIMIT $3`,
+    [rt.tenant, conversationId ?? null, limit, includeSessions],
   )
   let recovered = 0,
     failed = 0

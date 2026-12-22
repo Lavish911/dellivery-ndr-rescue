@@ -41,6 +41,7 @@ export type Chat = {
   replied_at: Date | null
   reminded_at: Date | null
   imported_at: Date
+  attempted_at: Date
   created_at: Date
 }
 export type Job = {
@@ -78,7 +79,7 @@ export async function loadChat(
     rows: [chat],
   } = await db.query(
     `SELECT c.id,n.tenant,n.ndr_id,n.awb,c.phase,c.proposal,c.version,c.owner,c.opening,n.status,n.reason,n.imported_at,c.created_at,
-    n.brand,c.opened_at,c.replied_at,c.reminded_at,c.misses,c.assigned_at,c.suggestion,
+    n.brand,n.attempted_at,c.opened_at,c.replied_at,c.reminded_at,c.misses,c.assigned_at,c.suggestion,
     coalesce(c.locale,n.language,'en') AS locale,coalesce(n.contact_tag,n.awb) AS contact,
     EXISTS(SELECT 1 FROM suppression s WHERE s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb)) AS stopped
     FROM conversation c JOIN ndr n USING(tenant,ndr_id)
