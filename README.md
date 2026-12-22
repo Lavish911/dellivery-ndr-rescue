@@ -8,6 +8,8 @@ The desk can search failed cash-on-delivery shipments by air waybill (AWB), insp
 
 ## Try one reschedule
 
+To see an existing result, [open the recovered booking](https://dellivery-ndr-rescue-six.vercel.app/#2b585ad3-ef60-40be-8574-96ea462cd42c). The activity history shows a restart, a verified TMS write and a repeated confirmation. The seeded inbox has 2,000 reports plus this synthetic test case.
+
 1. [Open the delivery inbox](https://dellivery-ndr-rescue-six.vercel.app). Filter by **Future delivery** and select an open report. On mobile, use the information button to see shipment details.
 2. Send **Tomorrow afternoon**, then **Actually evening instead**. If tomorrow is Sunday, use one of the offered dates. Check the revised date and slot.
 3. Reload the page. The proposal should still be visible. Select **Confirm slot** only if you want to change the sandbox shipment. Look for **Verified** in the activity history.

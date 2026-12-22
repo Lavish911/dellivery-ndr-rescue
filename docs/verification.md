@@ -2,7 +2,9 @@
 
 ## Reschedule after a lost response
 
-Run `node --env-file=.env scripts/crash-check.ts` with an isolated sandbox tenant and a migrated development database. The script creates a synthetic shipment. A child process exits immediately after the real TMS accepts the booking, before the worker can persist the response. A new process recovers the pending job, then the script replays confirmation.
+[Inspect the recovered booking in the public inbox](https://dellivery-ndr-rescue-six.vercel.app/#2b585ad3-ef60-40be-8574-96ea462cd42c). In **Delivery activity**, read from the bottom up. The duplicate confirmation appears at the top. On mobile, open shipment details using the information button. This is a synthetic shipment added to the 2,000 seeded cases. The link is a public demo chat ID, separate from the private evaluation handle.
+
+Run `node --env-file=.env scripts/crash-check.ts` with an isolated sandbox tenant and a migrated development database. The script creates a synthetic shipment. A child process exits immediately after the real TMS accepts the booking, before the worker can persist the response. A new process recovers only that shipment's pending job. The script checks the recovered status before replaying confirmation.
 
 The live run found **one booking**, one dispatch and no second POST. The recovered date, slot and note matched the TMS shipment history. The app retained this event sequence.
 
@@ -10,6 +12,10 @@ The live run found **one booking**, one dispatch and no second POST. The recover
 started → inbound → proposal → reply → inbound → confirmed → queued →
 dispatch → resume → reconciled → verified → reply → inbound → duplicate
 ~~~
+
+## Hosted acceptance
+
+The public Vercel alias returned HTTP 200 for the page, health and inbox without authentication. The two required POST routes passed `scripts/sandbox-check.ts` using a separate, fresh sandbox tenant. Two simultaneous confirmations produced exactly one TMS event for the edited evening slot. STOP cancelled a different proposal, left one opt-out event, and prevented further replies and bookings. A fresh Chrome context passed `scripts/browser-check.mjs` against the same public alias. The crash test above ran as local worker processes against the hosted demo database and real sandbox. No fault injection endpoint is deployed.
 
 ## What the other checks cover
 

@@ -33,11 +33,13 @@ try {
     const before = await shipment(awb)
     assert.deepEqual(before.next_attempt, { date, slot: 'afternoon' })
     console.log('PASS sandbox committed, worker exited before saving the response')
-    const restart = spawnSync(process.execPath, ['server/recover.ts'], {
+    // Only recover this fixture, even when other tenants have pending work.
+    const restart = spawnSync(process.execPath, ['server/recover.ts', id], {
       env: process.env,
       timeout: 160000,
     })
     assert.equal(restart.status, 0, 'Worker restart failed')
+    assert.equal((await thread(rt, id)).phase, 'scheduled', 'Worker must recover before replay')
     await turn(rt, id, 'Yes, correct')
     const after = await shipment(awb)
     assert.equal(after.timeline.filter((e) => e.event === 'REATTEMPT_SCHEDULED').length, 1)

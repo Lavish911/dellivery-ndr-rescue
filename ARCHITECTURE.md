@@ -55,5 +55,5 @@ Reads, retries and writes reserve slots in short transactions under a tenant loc
 ## Operating trade-offs
 
 - PostgreSQL provides durable work and cross-instance locks without an extra queue service. Long TMS delays can occupy a dedicated connection. Monitor pool pressure and the oldest pending job as volume grows.
-- Vercel runs the worker inline. A repeated turn can resume a pending job. The Node server also recovers at startup. `npm run recover` sweeps up to 50 pending conversations with usable credentials. Vercel has no resident sweeper or poller. Run a persistent worker before promising continuous outreach or autonomous recovery.
+- Vercel runs the worker inline. A repeated turn can resume a pending job. The Node server also recovers at startup. `npm run recover` sweeps up to 50 pending conversations with usable credentials. Use `npm run recover -- <internal-conversation-uuid>` to limit recovery to one chat. Vercel has no resident sweeper or poller. Run a persistent worker before promising continuous outreach or autonomous recovery.
 - The preloaded demo reads one reduced queue for client-side filtering. Move pagination and filters to the server for a larger rollout. The current chat handles scheduling and STOP. Other outcomes, reminders and staff takeover are subsequent milestones.
