@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg'
 import { randomUUID, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { fingerprint } from './db.ts'
-import type { Proposal, Locale } from './scheduling.ts'
+import type { Action, Proposal, Locale } from './scheduling.ts'
 
 export class RequestError extends Error {
   status: number
@@ -33,6 +33,11 @@ export type Chat = {
   status: string
   opening: string
   reason: string
+  brand: string
+  misses: number
+  opened_at: Date | null
+  replied_at: Date | null
+  reminded_at: Date | null
   imported_at: Date
   created_at: Date
 }
@@ -41,8 +46,8 @@ export type Job = {
   conversation_id: string
   version: number
   trace: string
-  action: 'reattempt' | 'opt-out'
-  payload: Proposal & { note?: string }
+  action: Action | 'opt-out'
+  payload: Proposal & { note?: string; reason?: string; mode?: string }
   attempts: number
   status: string
 }
@@ -70,6 +75,7 @@ export async function loadChat(
     rows: [chat],
   } = await db.query(
     `SELECT c.id,n.tenant,n.ndr_id,n.awb,c.phase,c.proposal,c.version,c.owner,c.opening,n.status,n.reason,n.imported_at,c.created_at,
+    n.brand,c.opened_at,c.replied_at,c.reminded_at,c.misses,
     coalesce(c.locale,n.language,'en') AS locale,coalesce(n.contact_tag,n.awb) AS contact,
     EXISTS(SELECT 1 FROM suppression s WHERE s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb)) AS stopped
     FROM conversation c JOIN ndr n USING(tenant,ndr_id)
@@ -119,24 +125,23 @@ export async function enqueue(c: PoolClient, chat: Chat, trace: string, action: 
   const payload =
     action === 'opt-out'
       ? {}
-      : {
-          date: chat.proposal.date,
-          slot: chat.proposal.slot,
-          note: 'Confirmed in chat ' + id.slice(0, 12),
-        }
+      : action === 'address'
+        ? { sealed: chat.proposal.sealed }
+        : action === 'payment-mode'
+          ? { mode: 'prepaid' }
+          : action === 'rto'
+            ? { reason: 'Customer confirmed return ' + id.slice(0, 12) }
+            : {
+                date: chat.proposal.date,
+                slot: chat.proposal.slot,
+                note: 'Confirmed in chat ' + id.slice(0, 12),
+              }
   await c.query(
     `INSERT INTO write_job(id,conversation_id,version,trace,action,payload,status)
   VALUES($1,$2,$3,$4,$5,$6,'pending')`,
     [id, chat.id, chat.version, trace, action, payload],
   )
-  await event(
-    c,
-    chat.id,
-    trace,
-    'system',
-    'queued',
-    action === 'opt-out' ? 'Opt-out saved for delivery' : 'Booking request saved before dispatch',
-  )
+  await event(c, chat.id, trace, 'system', 'queued', action + ' saved before dispatch')
   return id
 }
 
@@ -147,12 +152,22 @@ function master() {
     throw new RequestError(503, 'Evaluation storage unavailable')
   return Buffer.from(key, 'hex')
 }
-export async function bind(c: PoolClient, rt: Runtime, id: string) {
+export function seal(value: string, context: string) {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', master(), iv)
-  cipher.setAAD(Buffer.from(rt.tenant + id))
-  const body = Buffer.concat([cipher.update(rt.key, 'utf8'), cipher.final()])
-  const sealed = Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64')
+  cipher.setAAD(Buffer.from(context))
+  const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64')
+}
+export function unseal(sealed: string, context: string) {
+  const bytes = Buffer.from(sealed, 'base64')
+  const cipher = createDecipheriv('aes-256-gcm', master(), bytes.subarray(0, 12))
+  cipher.setAAD(Buffer.from(context))
+  cipher.setAuthTag(bytes.subarray(12, 28))
+  return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString('utf8')
+}
+export async function bind(c: PoolClient, rt: Runtime, id: string) {
+  const sealed = seal(rt.key, rt.tenant + id)
   await c.query('DELETE FROM eval_session WHERE expires_at <= now()')
   const {
     rows: [s],
@@ -174,11 +189,7 @@ export async function session(rt: Runtime, handle: string) {
     [handle],
   )
   if (!r) throw new RequestError(404, 'Conversation not found or expired')
-  const bytes = Buffer.from(r.sealed_key, 'base64')
-  const cipher = createDecipheriv('aes-256-gcm', master(), bytes.subarray(0, 12))
-  cipher.setAAD(Buffer.from(r.tenant + r.id))
-  cipher.setAuthTag(bytes.subarray(12, 28))
-  const key = Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString('utf8')
+  const key = unseal(r.sealed_key, r.tenant + r.id)
   if (fingerprint(key) !== r.tenant) throw new RequestError(409, 'Tenant mismatch')
   return { rt: { ...rt, tenant: r.tenant, key }, id: r.id as string }
 }

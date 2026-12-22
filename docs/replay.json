@@ -1,0 +1,136 @@
+{
+  "clock": "2026-12-21T04:00:00Z",
+  "transport": "simulated",
+  "total": 300,
+  "unique": 130,
+  "correct": 300,
+  "strict": 300,
+  "duplicates": 0,
+  "writes": 224,
+  "wrongEffects": 0,
+  "invalidPincodes": 11,
+  "actions": {
+    "address_update": {
+      "total": 55,
+      "action": 55,
+      "strict": 55
+    },
+    "close_politely": {
+      "total": 20,
+      "action": 20,
+      "strict": 20
+    },
+    "no_promise": {
+      "total": 17,
+      "action": 17,
+      "strict": 17
+    },
+    "no_reply": {
+      "total": 21,
+      "action": 21,
+      "strict": 21
+    },
+    "opt_out": {
+      "total": 15,
+      "action": 15,
+      "strict": 15
+    },
+    "prepaid": {
+      "total": 31,
+      "action": 31,
+      "strict": 31
+    },
+    "reattempt": {
+      "total": 97,
+      "action": 97,
+      "strict": 97
+    },
+    "redirect": {
+      "total": 18,
+      "action": 18,
+      "strict": 18
+    },
+    "rto": {
+      "total": 26,
+      "action": 26,
+      "strict": 26
+    }
+  },
+  "languages": {
+    "en": {
+      "total": 94,
+      "action": 94,
+      "strict": 94
+    },
+    "hi": {
+      "total": 69,
+      "action": 69,
+      "strict": 69
+    },
+    "hinglish": {
+      "total": 88,
+      "action": 88,
+      "strict": 88
+    },
+    "ta": {
+      "total": 49,
+      "action": 49,
+      "strict": 49
+    }
+  },
+  "brands": {
+    "Bewakoof": {
+      "total": 69,
+      "action": 69,
+      "strict": 69
+    },
+    "Mamaearth": {
+      "total": 62,
+      "action": 62,
+      "strict": 62
+    },
+    "Plum": {
+      "total": 56,
+      "action": 56,
+      "strict": 56
+    },
+    "Snitch": {
+      "total": 46,
+      "action": 46,
+      "strict": 46
+    },
+    "boAt": {
+      "total": 67,
+      "action": 67,
+      "strict": 67
+    }
+  },
+  "reasons": {
+    "ADDRESS_ISSUE": {
+      "total": 70,
+      "action": 70,
+      "strict": 70
+    },
+    "COD_NOT_READY": {
+      "total": 37,
+      "action": 37,
+      "strict": 37
+    },
+    "CUSTOMER_NOT_REACHABLE": {
+      "total": 101,
+      "action": 101,
+      "strict": 101
+    },
+    "CUSTOMER_REFUSED": {
+      "total": 45,
+      "action": 45,
+      "strict": 45
+    },
+    "FUTURE_DELIVERY_REQUESTED": {
+      "total": 47,
+      "action": 47,
+      "strict": 47
+    }
+  },
+  "failures": []
+}

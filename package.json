@@ -12,6 +12,7 @@
     "sync": "node --env-file-if-exists=.env server/cli.ts sync",
     "lookup": "node --env-file-if-exists=.env server/cli.ts lookup",
     "recover": "node --env-file-if-exists=.env server/recover.ts",
+    "replay": "node --env-file-if-exists=.env scripts/replay.ts",
     "start": "node --env-file-if-exists=.env server/main.ts",
     "build": "tsc --noEmit && vite build",
     "test": "node --env-file-if-exists=.env --test tests/*.test.ts",

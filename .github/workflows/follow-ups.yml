@@ -1,0 +1,20 @@
+name: Process due chat reminders
+on:
+  schedule:
+    - cron: '3-59/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency: delivery-reminders
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Run bounded reminder sweep
+        env:
+          TOKEN: ${{ secrets.FOLLOWUP_SECRET }}
+        run: |
+          test -n "$TOKEN"
+          curl --fail --silent --show-error --max-time 185 --request POST \
+            --header "Authorization: Bearer $TOKEN" \
+            https://dellivery-ndr-rescue-six.vercel.app/api/follow-ups

@@ -1,8 +1,9 @@
 import { asksForAnotherAttempt } from './intent.ts'
 export type Locale = 'en' | 'hinglish' | 'hi' | 'ta'
 export type Slot = 'morning' | 'afternoon' | 'evening'
-export type Proposal = { date?: string; slot?: Slot }
-export type Booking = Required<Proposal>
+export type Action = 'reattempt' | 'address' | 'payment-mode' | 'rto'
+export type Proposal = { date?: string; slot?: Slot; kind?: Action; sealed?: string }
+export type Booking = { date: string; slot: Slot }
 export const complete = (p: Proposal): p is Booking => !!p.date && !!p.slot
 
 // Date arithmetic uses IST calendar dates, never the server's local timezone.

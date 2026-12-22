@@ -23,7 +23,8 @@ export async function savePage(c: PoolClient, tenant: string, feed: Feed, events
     )
     INSERT INTO conversation(tenant,ndr_id,opening)
       SELECT tenant,ndr_id,opening FROM saved JOIN batch USING(ndr_id) WHERE status='open'
-      ON CONFLICT (tenant,ndr_id) DO NOTHING`,
+      ON CONFLICT (tenant,ndr_id) DO UPDATE SET opening=excluded.opening
+        WHERE conversation.opened_at IS NULL AND conversation.version=0 AND conversation.phase='collecting'`,
     [tenant, JSON.stringify(rows), feed],
   )
 }
@@ -85,7 +86,7 @@ export async function inbox(db: Pool, tenant: string) {
       CASE WHEN s.contact_tag IS NOT NULL THEN 'stopped' ELSE phase END AS phase
     FROM ndr n JOIN conversation USING(tenant,ndr_id)
     LEFT JOIN suppression s ON s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb)
-    WHERE n.tenant=$1 AND (status='open' OR phase IN ('scheduled','review','writing','stopped'))
+    WHERE n.tenant=$1 AND (status='open' OR phase IN ('scheduled','review','writing','stopped','updated','prepaid','returned','handoff','closed'))
     ORDER BY CASE WHEN s.contact_tag IS NULL AND phase IN ('collecting','confirming','writing') THEN 0 ELSE 1 END, attempted_at DESC,awb`,
     [tenant],
   )

@@ -230,13 +230,15 @@ function Queue({
 }
 
 type Chat = {
+  preview?: string
+  draftToken?: string
   importedAt: string
   preparedAt: string
   phase: string
   version: number
   locale: string
   available: string[]
-  proposal: { date?: string; slot?: string }
+  proposal: { date?: string; slot?: string; kind?: string }
   events: { actor: string; kind: string; seq: string; detail: string; at: string; ref: string }[]
 }
 const labels: Record<string, string> = {
@@ -245,7 +247,70 @@ const labels: Record<string, string> = {
   scheduled: 'Re-attempt scheduled',
   stopped: 'Opted out',
   review: 'Desk review needed',
-  writing: 'Verifying booking',
+  writing: 'Verifying change',
+  updated: 'Address updated',
+  returned: 'Return confirmed',
+  prepaid: 'Payment link sent',
+  closed: 'Chat closed',
+  handoff: 'Assigned to desk',
+}
+const controls: Record<string, string[]> = {
+  en: [
+    'Yes, correct',
+    'Change',
+    'Pay online',
+    'Return it',
+    'I need a human',
+    'morning',
+    'afternoon',
+    'evening',
+    'Confirm slot',
+    'Change slot',
+    'Confirm',
+    'Check details',
+  ],
+  hinglish: [
+    'Haan sahi hai',
+    'Nahi',
+    'UPI link bhejo',
+    'Wapas bhejo',
+    'Agent se baat',
+    'subah',
+    'dopahar',
+    'shaam',
+    'Slot confirm',
+    'Slot badlein',
+    'Confirm karein',
+    'Badlein',
+  ],
+  hi: [
+    'हाँ, सही है',
+    'नहीं',
+    'ऑनलाइन भुगतान',
+    'वापस भेजें',
+    'एजेंट से बात करें',
+    'सुबह',
+    'दोपहर',
+    'शाम',
+    'समय पक्का करें',
+    'समय बदलें',
+    'पुष्टि करें',
+    'बदलें',
+  ],
+  ta: [
+    'ஆம், சரி',
+    'இல்லை',
+    'ஆன்லைனில் செலுத்த',
+    'திருப்பி அனுப்ப',
+    'ஊழியர் உதவி',
+    'காலை',
+    'மதியம்',
+    'மாலை',
+    'நேரத்தை உறுதி செய்',
+    'நேரத்தை மாற்று',
+    'உறுதி செய்',
+    'மாற்று',
+  ],
 }
 function Detail({
   c,
@@ -265,7 +330,12 @@ function Detail({
   const bottom = useRef<HTMLDivElement>(null)
   async function load(signal?: AbortSignal) {
     try {
-      const r = await fetch('/api/chat?id=' + encodeURIComponent(c.id), { signal })
+      const r = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: c.id, open: true }),
+        signal,
+      })
       if (!r.ok) throw Error()
       setChat(await r.json())
       setError('')
@@ -282,9 +352,36 @@ function Detail({
     if (chat?.events.length) bottom.current?.scrollIntoView({ block: 'nearest' })
   }, [chat])
   const phase = chat?.phase ?? c.phase
+  const locale = chat?.locale ?? c.language ?? 'en'
+  const words = controls[locale] ?? controls.en
+  const kind = chat?.proposal.kind
+  const address =
+    kind === 'address' ||
+    (!kind && c.reason === 'ADDRESS_ISSUE' && !chat?.proposal.date && !chat?.proposal.slot)
+  const mutedAddress = kind === 'address' && phase === 'confirming' && !chat?.preview
+  useEffect(() => {
+    if (phase !== 'collecting' || !chat || sending || chat.events.some((e) => e.kind === 'inbound'))
+      return
+    const ac = new AbortController()
+    const interval = window.setInterval(() => {
+      if (!document.hidden) void load(ac.signal)
+    }, 30000)
+    return () => {
+      ac.abort()
+      window.clearInterval(interval)
+    }
+  }, [chat, phase, sending, c.id])
   const stopped = phase === 'stopped'
   const confirming = phase === 'confirming'
-  const final = phase === 'scheduled' || phase === 'review'
+  const final = [
+    'scheduled',
+    'updated',
+    'returned',
+    'prepaid',
+    'review',
+    'closed',
+    'handoff',
+  ].includes(phase)
   async function send(text: string) {
     if (!chat || !text.trim() || sending || stopped) return
     setSending(true)
@@ -293,7 +390,12 @@ function Detail({
       const r = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: c.id, text, version: chat.version }),
+        body: JSON.stringify({
+          id: c.id,
+          text,
+          version: chat.version,
+          draftToken: chat.draftToken,
+        }),
       })
       if (!r.ok) {
         await load()
@@ -342,10 +444,20 @@ function Detail({
           >
             <Info size={19} />
           </button>
-          <span className="lang">
+          <label className="lang">
             <Globe2 size={15} />
-            {chat?.locale ? languages[chat.locale] : langName(c)}
-          </span>
+            <select
+              aria-label="Chat language"
+              disabled={sending || !chat || final || stopped || phase === 'writing'}
+              value={locale}
+              onChange={(e) => void send(languages[e.target.value])}
+            >
+              <option value="hi">हिंदी</option>
+              <option value="en">English</option>
+              <option value="hinglish">Hinglish</option>
+              <option value="ta">தமிழ்</option>
+            </select>
+          </label>
         </div>
         <div className="messages" aria-live="polite">
           <div className="day">TMS sandbox · {labels[phase]}</div>
@@ -358,11 +470,13 @@ function Detail({
             </div>
           )}
           {chat?.events
-            .filter((e) => ['inbound', 'reply'].includes(e.kind))
+            .filter((e) => ['inbound', 'reply', 'reminder'].includes(e.kind))
             .map((e) => (
               <div key={e.seq} className={'bubble ' + (e.actor === 'customer' ? 'outgoing' : '')}>
                 <strong>{e.actor === 'customer' ? 'Customer' : 'Dellivery'}</strong>
-                <p>{e.detail}</p>
+                <p lang={e.actor === 'customer' ? undefined : locale}>
+                  {chat.preview && e.seq === chat.events.at(-1)?.seq ? chat.preview : e.detail}
+                </p>
                 <time>{format(e.at)}</time>
               </div>
             ))}
@@ -400,43 +514,66 @@ function Detail({
                   {confirming ? (
                     <>
                       <button
-                        disabled={sending}
+                        disabled={sending || mutedAddress}
                         className="primary"
-                        onClick={() => void send('Yes, correct')}
+                        onClick={() => void send(words[0])}
                       >
                         <Check size={15} />
-                        Confirm slot
+                        {words[kind ? 10 : 8]}
                       </button>
-                      <button disabled={sending} onClick={() => void send('Change')}>
-                        Change slot
+                      <button disabled={sending} onClick={() => void send(words[1])}>
+                        {words[kind ? 11 : 9]}
                       </button>
                     </>
                   ) : phase === 'writing' ? (
                     <button disabled={sending} onClick={() => void send('Check status')}>
-                      Check booking
+                      Check status
                     </button>
                   ) : chat.proposal.date ? (
-                    ['morning', 'afternoon', 'evening'].map((slot) => (
+                    words.slice(5, 8).map((slot) => (
                       <button disabled={sending} key={slot} onClick={() => void send(slot)}>
                         {slot}
                       </button>
                     ))
+                  ) : address ? (
+                    <button disabled={sending} onClick={() => void send(words[4])}>
+                      {words[4]}
+                    </button>
                   ) : (
-                    options.map((d) => (
-                      <button key={d} disabled={sending} onClick={() => void send(d)}>
-                        {new Date(d).toLocaleDateString('en-IN', {
-                          timeZone: 'Asia/Kolkata',
-                          weekday: 'short',
-                          day: 'numeric',
-                          month: 'short',
-                        })}
-                      </button>
-                    ))
+                    <>
+                      {c.reason === 'COD_NOT_READY' && (
+                        <button disabled={sending} onClick={() => void send(words[2])}>
+                          {words[2]}
+                        </button>
+                      )}
+                      {c.reason === 'CUSTOMER_REFUSED' && (
+                        <button disabled={sending} onClick={() => void send(words[3])}>
+                          {words[3]}
+                        </button>
+                      )}
+                      {options.map((d) => (
+                        <button key={d} disabled={sending} onClick={() => void send(d)}>
+                          {new Date(d).toLocaleDateString(
+                            locale === 'hi' ? 'hi-IN' : locale === 'ta' ? 'ta-IN' : 'en-IN',
+                            {
+                              timeZone: 'Asia/Kolkata',
+                              weekday: 'short',
+                              day: 'numeric',
+                              month: 'short',
+                            },
+                          )}
+                        </button>
+                      ))}
+                    </>
                   )}
                 </div>
               )}
               <div className="hint">
-                Sandbox rescheduling · Use fictional details. Send STOP to opt out.
+                {mutedAddress
+                  ? 'Address hidden after reload. Re-enter it to review before confirming.'
+                  : locale === 'hi'
+                    ? 'केवल काल्पनिक जानकारी दें। संदेश रोकने के लिए STOP भेजें।'
+                    : 'Sandbox · Use fictional details. Send STOP to opt out.'}
               </div>
               <form
                 onSubmit={(e) => {
@@ -450,7 +587,13 @@ function Detail({
                   maxLength={500}
                   onChange={(e) => setDraft(e.target.value)}
                   aria-label="Customer reply"
-                  placeholder="Type a customer reply…"
+                  placeholder={
+                    locale === 'hi'
+                      ? 'अपना जवाब लिखें…'
+                      : address
+                        ? 'House, street, landmark, city, pincode…'
+                        : 'Type a customer reply…'
+                  }
                 />
                 <button disabled={!chat || !draft.trim() || sending} aria-label="Send reply">
                   <SendHorizontal size={18} />

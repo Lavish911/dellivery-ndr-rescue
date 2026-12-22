@@ -1,5 +1,7 @@
 import type { Report } from './tms.ts'
 import type { reasons } from '../shared/reasons.ts'
+import { greeting, policy } from './brands.ts'
+import { phrase } from './messages.ts'
 
 const templates = {
   en: {
@@ -51,17 +53,25 @@ export function opener(x: Report) {
     x.language && Object.hasOwn(templates, x.language)
       ? (x.language as keyof typeof templates)
       : null
-  const greeting = { hi: 'नमस्ते!', ta: 'வணக்கம்!', en: 'Hello!', hinglish: 'Namaste!' }[lang ?? 'en']
-  const messages = templates[lang ?? 'en']
+  const rules = policy(x.brand)
+  const locale = lang && rules.languages.includes(lang) ? lang : rules.languages[0]
+  const messages = templates[locale]
   const question = Object.hasOwn(messages, x.reason)
     ? messages[x.reason as keyof typeof reasons]
     : 'Our delivery team will review this attempt.'
   return (
-    greeting +
+    greeting(x.brand, locale) +
     ' ' +
     x.brand +
     ' · ' +
-    question +
-    (lang ? '' : '\n\nEnglish · हिंदी · Hinglish · தமிழ்')
+    (x.reason === 'COD_NOT_READY' && !rules.allowed.includes('payment-mode')
+      ? phrase(locale, 'choose')
+      : question) +
+    (lang && rules.languages.includes(lang)
+      ? ''
+      : '\n\n' +
+        rules.languages
+          .map((l) => ({ en: 'English', hi: 'हिंदी', ta: 'தமிழ்', hinglish: 'Hinglish' })[l])
+          .join(' · '))
   )
 }

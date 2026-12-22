@@ -26,6 +26,7 @@
   "include": [
     "server",
     "api",
+    "scripts/*.ts",
     "src",
     "tests",
     "shared"

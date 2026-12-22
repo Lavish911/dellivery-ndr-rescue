@@ -55,5 +55,31 @@ Reads, retries and writes reserve slots in short transactions under a tenant loc
 ## Operating trade-offs
 
 - PostgreSQL provides durable work and cross-instance locks without an extra queue service. Long TMS delays can occupy a dedicated connection. Monitor pool pressure and the oldest pending job as volume grows.
-- Vercel runs the worker inline. A repeated turn can resume a pending job. The Node server also recovers at startup. `npm run recover` sweeps up to 50 pending conversations with usable credentials. Use `npm run recover -- <internal-conversation-uuid>` to limit recovery to one chat. Vercel has no resident sweeper or poller. Run a persistent worker before promising continuous outreach or autonomous recovery.
-- The preloaded demo reads one reduced queue for client-side filtering. Move pagination and filters to the server for a larger rollout. The current chat handles scheduling and STOP. Other outcomes, reminders and staff takeover are subsequent milestones.
+- Vercel runs the worker inline. A repeated turn can resume a pending job. The Node server also recovers at startup. `npm run recover` sweeps up to 50 pending conversations with usable credentials. Use `npm run recover -- <internal-conversation-uuid>` to limit recovery to one chat. Vercel has no resident write sweeper or feed poller. Run a persistent worker before promising continuous outreach or autonomous recovery.
+- The preloaded demo reads one reduced queue for client-side filtering. Move pagination and filters to the server for a larger rollout. Staff takeover and operational metrics remain for Day 4.
+
+## Day 3 decisions and evidence
+
+The agent checks STOP before commerce, handles abuse and compensation requests locally, then distinguishes scheduling, address, payment and return requests. The classifier can ask a question. Only an explicit acceptance of a current, valid proposal reaches the durable worker. A new edit invalidates the previous version. The customer can explicitly switch to Hindi, Hinglish, English or Tamil. Versioned brand settings govern tone, language and actions at proposal and execution time. The example restricted brand demonstrates the fallback to desk assignment. The pilot brands inherit all four actions.
+
+| Confirmed change | Evidence after a lost response |
+|---|---|
+| Delivery slot | Scheduled status, date, slot and job reference in the TMS timeline |
+| Address | Matching line, landmark, city and pincode plus an address update event |
+| Prepaid | Payment mode pending or prepaid plus a payment link event. The agent never constructs or stores a payment URL. |
+| Return | RTO status and a return event with the saved reason and reference |
+| STOP | TMS opt-out flag. Local suppression persists independently. |
+
+The address and payment endpoints can leave the NDR open. The conversation's verified phase prevents a second action on a repeated confirmation. Payment and address evidence can establish the desired state without proving which actor caused it. An uncertain outcome goes to review. The app never adds an automatic reschedule to these changes.
+
+### Address handling
+
+A local parser collects house number, street, landmark, city and pincode. It can propose the existing shipment city when the customer leaves it out. The customer can correct that city before confirmation. A six-digit PIN must pass a live serviceability check before the proposal and again at dispatch. Failed service lookups and unsupported destinations have different replies.
+
+A fresh AES-GCM nonce protects each address draft with the chat ID as authenticated context. The worker stores its encrypted snapshot in the job. Decryption happens for the customer preview, dispatch and outcome verification. The transcript contains a masked confirmation. Browser draft tokens are derived from the private ciphertext, returned only to the sender and held in memory. A reload requires a fresh draft. The evaluator uses its existing separate bearer handle. A production rollout needs a retention deadline for encrypted job snapshots.
+
+### Reminders and assignment
+
+A chat stores the first displayed opener, first reply and reminder times. Feed imports do not arm timers. The Node process and a protected Vercel route share a bounded sweep. The scheduled GitHub workflow has no checkout step or repository permissions. The worker locks the contact and shipment, reads current TMS status, then locks the conversation again and verifies phase, ownership, reply and suppression immediately before writing a reminder. One event becomes a customer chat bubble. No external WhatsApp messages are sent. Opening a conversation and replying are separate events.
+
+Default thresholds are 30 minutes for a single reminder and 90 minutes from opener to desk handoff. A late scan past 90 minutes goes directly to the desk. An explicit human request or repeated ambiguity assigns the desk immediately. Assignment sets the owner to `desk` and silences the agent except for STOP. The Vercel scheduler is best effort, with 12 due chats per invocation. A persistent queue and alerts on overdue cases are needed before committing to an outreach SLA.

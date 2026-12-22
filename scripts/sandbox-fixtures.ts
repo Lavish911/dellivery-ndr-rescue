@@ -28,15 +28,13 @@ export async function sandbox(path: string, body?: object) {
   throw Error('Sandbox fixture retry limit')
 }
 export async function fixture(language = 'en') {
-  return z
-    .object({ awb: z.string() })
-    .parse(
-      await sandbox('sandbox/ndr', {
-        reason_code: 'FUTURE_DELIVERY_REQUESTED',
-        language,
-        customer_name: 'Test Customer',
-      }),
-    ).awb
+  return z.object({ awb: z.string() }).parse(
+    await sandbox('sandbox/ndr', {
+      reason_code: 'FUTURE_DELIVERY_REQUESTED',
+      language,
+      customer_name: 'Test Customer',
+    }),
+  ).awb
 }
 export async function shipment(awb: string) {
   return z

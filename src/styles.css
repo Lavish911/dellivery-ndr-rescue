@@ -438,6 +438,13 @@ time {
 .lang {
   margin-left: auto;
 }
+.lang select {
+  appearance: auto;
+  padding: 6px 0;
+  width: auto;
+  font: inherit;
+  color: #185d4d;
+}
 .back,
 .info {
   display: none;
@@ -629,7 +636,25 @@ small {
     height: 32px;
   }
   .lang {
+    display: flex;
+    order: 1;
+    flex-shrink: 0;
+  }
+  .chathead .info {
+    order: 2;
+    margin-left: 0;
+  }
+  .lang svg {
     display: none;
+  }
+  .chathead > div:not(.chat-icon) {
+    min-width: 0;
+  }
+  .chathead .subtitle {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .show-info .details {
     display: block;

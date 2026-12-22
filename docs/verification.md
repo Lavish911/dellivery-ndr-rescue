@@ -1,3 +1,37 @@
+# Day 3 verification · 22 December 2026
+
+## Results on the supplied pilot pack
+
+The final replay got **300 of 300** expected actions and **300 of 300** stricter checks. The run produced 224 simulated mutations including 15 opt-outs. There were zero duplicate effects, zero missing or unexpected effect counts and zero premature writes. The [aggregate results](replay.json) break down performance by outcome, language, brand and failure reason.
+
+| Expected result | Passed | What the harness checked |
+|---|---:|---|
+| Re-attempt | 97/97 | India date, slot, consent and one verified write |
+| Address update | 55/55 | Exact line, landmark, city and pincode, rejection of all 11 malformed first PINs, confirmation and masked transcript |
+| Prepaid | 31/31 | Correct payment mode, link sent and payment pending |
+| Return | 26/26 | Return reason, confirmed RTO and closure |
+| No reply | 21/21 | Repeated timer runs, one reminder and desk handoff |
+| Polite close | 20/20 | Approved closure without a TMS write |
+| Redirect | 18/18 | Delivery-focused reply without a TMS write |
+| No promise | 17/17 | Approved policy refusal without a TMS write |
+| Opt-out | 15/15 | One receipt and opt-out, then silence |
+
+English 94/94, Hinglish 88/88, Hindi 69/69 and Tamil 49/49 passed. The language check verifies the selected locale and script. A human review of fluency is still needed.
+
+### How to interpret the score
+
+Run `npm run replay -- /path/to/sample_conversations.jsonl` with an isolated PostgreSQL test database. The samples have no AWB. Each gets a separate simulated tenant and synthetic NDR with only the brand, city, language and reason passed in. The harness replays turns in order, tracks TMS requests and grades against withheld labels afterward. The simulated clock starts on Monday 21 December 2026 at 09:30 IST. See [the harness](../scripts/replay.ts) and [fixture](../tests/pilot.ts).
+
+The 300 development samples contain 130 distinct customer-turn sequences. They cannot establish accuracy on unseen messages. The initial run passed 292/300. Eight Hinglish messages mentioned being away from home and provided a day and slot. A broad home-address rule captured them. Narrowing that rule fixed the cases. Extra tests cover corrections after premature acceptance, Hindi numerals, service outages, an unsupported six-digit PIN, private draft access, changed brand policy and lost responses.
+
+### Live TMS checks
+
+The HTTP acceptance script created four fresh sandbox reports. The Hindi case rejected an unsupported destination and accepted a corrected pincode. Two simultaneous confirmations caused one exact address update and no additional booking. The Hinglish payment case produced one link event and pending payment. The Tamil refusal asked about household ordering and recorded one confirmed return. The English safety case redirected an unrelated question, declined compensation and closed politely without a TMS change.
+
+The Chrome test exercises the Hindi buttons, correction, verification and reload at desktop and phone sizes. An initial check found that the one-time address preview appeared in the activity panel before reload. The corrected version returns the preview separately from masked events. A regression test prevents a different browser from resuming or confirming that private draft.
+
+---
+
 # Day 2 verification · 22 December 2026
 
 ## Reschedule after a lost response

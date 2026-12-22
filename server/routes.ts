@@ -30,7 +30,14 @@ const begin = z
   })
   .strict()
 const reply = z.object({ text: msg }).strict()
-const chat = z.object({ id: uuid, text: msg, version: z.number().int().nonnegative() }).strict()
+const chat = z
+  .object({
+    id: uuid,
+    text: msg,
+    version: z.number().int().nonnegative(),
+    draftToken: z.string().length(64).optional(),
+  })
+  .strict()
 
 async function input(req: Request) {
   if (!req.headers['content-type']?.toLowerCase().startsWith('application/json'))
@@ -81,9 +88,26 @@ export function route(name: 'start' | 'message' | 'chat', factory = runtime) {
         const scoped = await session(rt, handle)
         return send(200, await turn(scoped.rt, scoped.id, text))
       }
-      const { id, text, version } = chat.parse(body)
-      await turn(rt, id, text, version)
-      return send(200, await thread(rt, id))
+      const opening = z
+        .object({ id: uuid, open: z.literal(true) })
+        .strict()
+        .safeParse(body)
+      if (opening.success) return send(200, await thread(rt, opening.data.id, true))
+      const { id, text, version, draftToken } = chat.parse(body)
+      const response = await turn(rt, id, text, version, draftToken)
+      const current = await thread(rt, id)
+      // Show private address confirmation only to the submitting chat. Never persist it in a transcript.
+      const token = 'draftToken' in response ? response.draftToken : undefined
+      const last = current.events.at(-1)
+      if (
+        last?.kind === 'reply' &&
+        current.phase === 'confirming' &&
+        current.proposal.kind === 'address' &&
+        response.messages[0] &&
+        current.version === version + 1
+      )
+        return send(200, { ...current, draftToken: token, preview: response.messages[0].text })
+      return send(200, { ...current, draftToken: token })
     } catch (e) {
       if (e instanceof RequestError) return send(e.status, { error: e.message })
       if (e instanceof z.ZodError || e instanceof SyntaxError)

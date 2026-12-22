@@ -85,3 +85,19 @@ CREATE TABLE IF NOT EXISTS eval_session (
   expires_at timestamptz NOT NULL
 );
 CREATE INDEX IF NOT EXISTS eval_expiry ON eval_session(expires_at);
+
+-- A timer starts when an opener reaches a channel. Feed imports alone do not contact anyone.
+ALTER TABLE conversation ADD COLUMN IF NOT EXISTS opened_at timestamptz;
+ALTER TABLE conversation ADD COLUMN IF NOT EXISTS replied_at timestamptz;
+ALTER TABLE conversation ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
+ALTER TABLE conversation ADD COLUMN IF NOT EXISTS misses integer NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS conversation_waiting ON conversation(opened_at)
+  WHERE replied_at IS NULL AND phase='collecting' AND owner='agent';
+DO $$
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='write_job'::regclass AND conname='write_job_actions_v3') THEN
+    ALTER TABLE write_job DROP CONSTRAINT IF EXISTS write_job_action_check;
+    ALTER TABLE write_job ADD CONSTRAINT write_job_actions_v3
+      CHECK (action IN ('reattempt','opt-out','address','payment-mode','rto'));
+  END IF;
+END $$;

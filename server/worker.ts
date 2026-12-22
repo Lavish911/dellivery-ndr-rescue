@@ -9,9 +9,24 @@ import {
   type Job,
   type Runtime,
 } from './journal.ts'
-import { backoff, exchange, matches, permanent } from './transport.ts'
+import { backoff, exchange, matches, permanent, serviceability } from './transport.ts'
 import { valid } from './scheduling.ts'
 import { say } from './replies.ts'
+import { phrase } from './messages.ts'
+import { permitted } from './brands.ts'
+import { reveal } from './address.ts'
+
+export const finalPhase = {
+  reattempt: 'scheduled',
+  address: 'updated',
+  'payment-mode': 'prepaid',
+  rto: 'returned',
+} as const
+export function outcome(chat: import('./journal.ts').Chat, action: keyof typeof finalPhase) {
+  return action === 'reattempt'
+    ? say(chat.locale, 'done', chat.proposal)
+    : phrase(chat.locale, action === 'rto' ? 'returned' : action === 'address' ? 'updated' : 'paid')
+}
 
 export async function pending(rt: Runtime, id: string) {
   const { rows } = await rt.db.query<Job>(
@@ -40,12 +55,12 @@ export async function finish(
     if (optedOut && !chat.stopped) await suppress(c, chat, j.trace)
     if (j.action === 'opt-out' || chat.stopped || optedOut) return []
     const done = status === 'verified'
-    const message = say(chat.locale, done ? 'done' : 'pending', j.payload)
+    const message = done ? outcome(chat, j.action) : say(chat.locale, 'pending')
     await c.query('UPDATE conversation SET phase=$2 WHERE id=$1', [
       chat.id,
-      done ? 'scheduled' : 'review',
+      done ? finalPhase[j.action] : 'review',
     ])
-    if (done)
+    if (done && (j.action === 'reattempt' || j.action === 'rto'))
       await c.query("UPDATE ndr SET status='closed' WHERE tenant=$1 AND ndr_id=$2", [
         chat.tenant,
         chat.ndr_id,
@@ -83,12 +98,12 @@ export async function drive(rt: Runtime, job: Job) {
         rt,
         job,
         'verified',
-        job.action === 'opt-out'
-          ? 'TMS opt-out verified'
-          : 'Booking recovered · ' + job.payload.date + ' · ' + job.payload.slot,
+        job.action === 'reattempt'
+          ? 'Booking recovered · ' + job.payload.date + ' · ' + job.payload.slot
+          : 'TMS ' + job.action + ' recovered',
       )
     }
-    if (job.action === 'reattempt') {
+    if (job.action !== 'opt-out') {
       if (view.opted_out) return finish(rt, job, 'blocked', 'TMS shows an existing opt-out', true)
       if (view.status !== 'NDR' || view.next_attempt)
         return finish(rt, job, 'blocked', 'Conflicting shipment state. Desk review required.')
@@ -98,9 +113,18 @@ export async function drive(rt: Runtime, job: Job) {
         chat.owner !== 'agent' ||
         chat.status !== 'open' ||
         chat.version !== job.version ||
-        !valid(job.payload, clock(rt))
+        !permitted(chat.brand, chat.locale, job.action) ||
+        (chat.proposal.kind ?? 'reattempt') !== job.action ||
+        (job.action === 'reattempt' && !valid(job.payload, clock(rt)))
       )
         return finish(rt, job, 'blocked', 'Proposal expired, changed or no longer eligible')
+      if (job.action === 'payment-mode' && view.payment_mode !== 'COD')
+        return finish(rt, job, 'blocked', 'Payment mode has already changed')
+      if (job.action === 'address') {
+        const a = reveal(id, job.payload)
+        if ((await serviceability(rt, a.pincode)) !== 'ok')
+          return finish(rt, job, 'blocked', 'Address service could not be verified at dispatch')
+      }
     }
     if (job.attempts >= 4)
       return finish(rt, job, 'review', 'Retry limit reached. Recheck before taking any action.')
@@ -127,9 +151,9 @@ export async function drive(rt: Runtime, job: Job) {
         rt,
         job,
         'verified',
-        job.action === 'opt-out'
-          ? 'TMS opt-out verified'
-          : 'TMS scheduled · ' + job.payload.date + ' · ' + job.payload.slot,
+        job.action === 'reattempt'
+          ? 'TMS scheduled · ' + job.payload.date + ' · ' + job.payload.slot
+          : 'TMS ' + job.action + ' verified',
       )
     }
     if (permanent(result.status))
