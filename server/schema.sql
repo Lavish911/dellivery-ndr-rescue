@@ -101,3 +101,8 @@ BEGIN
       CHECK (action IN ('reattempt','opt-out','address','payment-mode','rto'));
   END IF;
 END $$;
+
+ALTER TABLE conversation ADD COLUMN IF NOT EXISTS assigned_at timestamptz;
+ALTER TABLE conversation ADD COLUMN IF NOT EXISTS suggestion text;
+ALTER TABLE write_job ADD COLUMN IF NOT EXISTS authorized_by text NOT NULL DEFAULT 'agent';
+CREATE INDEX IF NOT EXISTS events_kind ON chat_event(kind,conversation_id);

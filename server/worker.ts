@@ -66,7 +66,14 @@ export async function finish(
         chat.ndr_id,
       ])
     if (chat.phase === 'review' && !done) return []
-    await event(c, chat.id, j.trace, 'agent', 'reply', message)
+    await event(
+      c,
+      chat.id,
+      j.trace,
+      j.authorized_by === 'agent' ? 'agent' : 'operator',
+      'reply',
+      message,
+    )
     return [{ text: message }]
   })
 }
@@ -110,7 +117,7 @@ export async function drive(rt: Runtime, job: Job) {
       const chat = await loadChat(rt.db, rt.tenant, id)
       if (
         chat.stopped ||
-        chat.owner !== 'agent' ||
+        chat.owner !== job.authorized_by ||
         chat.status !== 'open' ||
         chat.version !== job.version ||
         !permitted(chat.brand, chat.locale, job.action) ||

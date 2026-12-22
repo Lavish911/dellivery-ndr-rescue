@@ -1,3 +1,21 @@
+# Day 4 verification · 22 December 2026
+
+## Live operations desk
+
+Run `npm run check` with `TEST_DATABASE_URL` configured, then `npm run replay -- /path/to/sample_conversations.jsonl`. The [aggregate results](replay.json) remained at 300/300 for actions and strict checks with 224 simulated effects and no duplicates. The full sample replay uses a simulated TMS. Separate integration checks use the live sandbox.
+
+Run `node scripts/desk-check.mjs http://127.0.0.1:3214` against the local server on that port or pass the public origin. This requires Chrome, a seeded inbox and an untouched English future-delivery report. The check creates a real synthetic booking. It exercises two independent contexts, live ownership updates, an operator prompt, agent silence, a proposed time, customer confirmation and one operator approval. It simulates a 503 by intercepting one inbox response and drops the browser response after the change has succeeded. It checks recovery after reload, one dispatch, one verified result, counters, operator filters, mobile layout and cost input.
+
+Database tests cover simultaneous claims, release after a proposal, expiry and reassignment, STOP and timer suppression, blocking approval after a correction and all four operator-assisted outcomes under lost write responses. A missed notification test resumes a partial page scan without duplicate conversations. The tail-page check imports the last page while the full-scan cursor remains incomplete.
+
+A separate local child process used the hosted database and an isolated live sandbox tenant. It exited immediately after a committed re-attempt. A fresh worker recovered the booking before confirmation was replayed. One dispatch and one verified TMS booking remained. No production process was terminated.
+
+## Reconciling the report
+
+A deterministic fixture includes a rescue followed by a return on the same AWB, a second rescue and one unanswered shipment. Expected totals are three contacted, two reached, two resolved, one return and one provisional rescue. Median resolution is 120 minutes and p90 is 168. At ₹1 per outbound message for 12 messages, ₹1 model spend, ₹2 voice and ₹5 allocated infrastructure, cost per rescue is ₹20. Labor adds ₹9 for three assisted shipments. These are calculation fixtures, not measured costs.
+
+---
+
 # Day 3 verification · 22 December 2026
 
 ## Results on the supplied pilot pack

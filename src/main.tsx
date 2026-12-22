@@ -1,3 +1,7 @@
+import { Desk, operator, type Assignment } from './Desk'
+import { Report } from './Report'
+import './styles.css'
+import './desk.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -24,7 +28,6 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import { languages, reasons, type Conversation, type Inbox } from '../shared/reasons'
-import './styles.css'
 
 const format = (s: string, day = false) =>
   new Date(s)
@@ -56,6 +59,39 @@ function Brand({ brand }: { brand: string }) {
   )
 }
 
+const ageOf = (c: Conversation) => {
+  const t = (Date.now() - Date.parse(c.attempted_at)) / 60000
+  return t < 30 ? 'Under 30 min' : t < 120 ? '30 min – 2 h' : t < 1440 ? '2 h – 24 h' : 'Over 24 h'
+}
+const overdue = (c: Conversation) =>
+  !c.contacted && c.phase === 'collecting' && ageOf(c) !== 'Under 30 min'
+function Pick({
+  name,
+  value,
+  values,
+  names = {},
+  set,
+}: {
+  name: string
+  value: string
+  values: string[]
+  names?: Record<string, string>
+  set: (v: string) => void
+}) {
+  return (
+    <label>
+      <select aria-label={name} value={value} onChange={(e) => set(e.target.value)}>
+        <option value="">{name}</option>
+        {values.map((v) => (
+          <option key={v} value={v}>
+            {names[v] ?? v}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={14} />
+    </label>
+  )
+}
 function Queue({
   all,
   selected,
@@ -68,6 +104,11 @@ function Queue({
   const [q, setQ] = useState('')
   const [reason, setReason] = useState('')
   const [language, setLanguage] = useState('')
+  const [brand, setBrand] = useState('')
+  const [status, setStatus] = useState('')
+  const [age, setAge] = useState('')
+  const [owner, setOwner] = useState('')
+  const [problem, setProblem] = useState('')
   const [filters, setFilters] = useState(false)
   const [page, setPage] = useState(0)
   const list = useRef<HTMLDivElement>(null)
@@ -75,19 +116,29 @@ function Queue({
     () =>
       all.filter(
         (c) =>
+          (!brand || c.brand === brand) &&
+          (!status || c.phase === status) &&
+          (!owner || c.owner === owner || (owner === 'staff' && c.owner.startsWith('Desk '))) &&
+          (!age || ageOf(c) === age) &&
+          (!problem || (problem === 'errors' ? c.failed || c.phase === 'review' : overdue(c))) &&
           (!reason || c.reason === reason) &&
           (!language || langName(c) === language) &&
           (c.awb + ' ' + c.brand).toLowerCase().includes(q.trim().toLowerCase()),
       ),
-    [all, q, reason, language],
+    [all, q, reason, language, brand, status, age, owner, problem],
   )
   const pages = Math.max(1, Math.ceil(filtered.length / limit))
   const number = Math.min(page, pages - 1)
-  const isFiltered = !!(language || reason)
+  const isFiltered = !!(language || reason || brand || status || age || owner || problem)
   function reset() {
     setQ('')
     setReason('')
     setLanguage('')
+    setAge('')
+    setStatus('')
+    setBrand('')
+    setOwner('')
+    setProblem('')
     setPage(0)
   }
   useEffect(() => {
@@ -169,11 +220,68 @@ function Queue({
               </select>
               <ChevronDown size={14} />
             </label>
+            <Pick
+              name="Brand"
+              value={brand}
+              values={[...new Set(all.map((x) => x.brand))].sort()}
+              set={(v) => {
+                setBrand(v)
+                setPage(0)
+              }}
+            />
+            <Pick
+              name="Status"
+              value={status}
+              values={Object.keys(labels)}
+              names={labels}
+              set={(v) => {
+                setStatus(v)
+                setPage(0)
+              }}
+            />
+            <Pick
+              name="Assignee"
+              value={owner}
+              values={[
+                'agent',
+                'desk',
+                'staff',
+                ...new Set(all.map((x) => x.owner).filter((o) => o.startsWith('Desk '))),
+              ]}
+              names={{ agent: 'Agent', desk: 'Waiting for desk', staff: 'Any operator' }}
+              set={(v) => {
+                setOwner(v)
+                setPage(0)
+              }}
+            />
+            <Pick
+              name="Age"
+              value={age}
+              values={['Under 30 min', '30 min – 2 h', '2 h – 24 h', 'Over 24 h']}
+              set={(v) => {
+                setAge(v)
+                setPage(0)
+              }}
+            />
+            <Pick
+              name="Exceptions"
+              value={problem}
+              values={['errors', 'late']}
+              names={{ errors: 'Write issues', late: 'Overdue contact' }}
+              set={(v) => {
+                setProblem(v)
+                setPage(0)
+              }}
+            />
           </div>
         )}
         <div className="sort">
-          <span>All reports</span>
-          {isFiltered ? <button onClick={reset}>Reset filters</button> : <span>Open first</span>}
+          <span>{isFiltered ? 'Filtered reports' : 'All reports'}</span>
+          {isFiltered ? (
+            <button onClick={reset}>Reset filters</button>
+          ) : (
+            <span>Desk priority first</span>
+          )}
         </div>
       </div>
       <div className="reports" ref={list}>
@@ -181,7 +289,10 @@ function Queue({
           <button
             key={c.id}
             aria-current={c.id === selected}
-            className="report"
+            className={
+              'report ' +
+              (c.failed || c.phase === 'review' ? 'attention' : c.owner !== 'agent' ? 'manual' : '')
+            }
             onClick={() => choose(c)}
           >
             <Brand brand={c.brand} />
@@ -192,7 +303,18 @@ function Queue({
               </span>
               <span className="awb">{c.awb}</span>
               <span className={'tag ' + c.reason}>
-                {c.phase === 'collecting' ? reasonName(c.reason) : labels[c.phase]}
+                {c.phase === 'collecting' ? reasonName(c.reason) : labels[c.phase] || c.phase}
+              </span>
+              <span className="flag">
+                {c.failed
+                  ? 'Write issue'
+                  : c.owner !== 'agent'
+                    ? c.owner === 'desk'
+                      ? 'Desk'
+                      : c.owner
+                    : overdue(c)
+                      ? 'Overdue'
+                      : ''}
               </span>
             </span>
           </button>
@@ -229,7 +351,7 @@ function Queue({
   )
 }
 
-type Chat = {
+type Chat = Assignment & {
   preview?: string
   draftToken?: string
   importedAt: string
@@ -242,7 +364,9 @@ type Chat = {
   events: { actor: string; kind: string; seq: string; detail: string; at: string; ref: string }[]
 }
 const labels: Record<string, string> = {
-  collecting: 'Choose a delivery slot',
+  collecting: 'Open',
+  draft: 'Operator review',
+  consented: 'Ready to apply',
   confirming: 'Awaiting confirmation',
   scheduled: 'Re-attempt scheduled',
   stopped: 'Opted out',
@@ -327,18 +451,31 @@ function Detail({
   const [chat, setChat] = useState<Chat>()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const request = useRef(0)
   const bottom = useRef<HTMLDivElement>(null)
-  async function load(signal?: AbortSignal) {
+  async function load(signal?: AbortSignal, passive = false) {
+    const seq = ++request.current
     try {
       const r = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: c.id, open: true }),
+        body: JSON.stringify({ id: c.id, open: !passive, operator, draftToken: chat?.draftToken }),
         signal,
       })
       if (!r.ok) throw Error()
-      setChat(await r.json())
-      setError('')
+      const value: Chat = await r.json()
+      if (signal?.aborted || seq !== request.current) return
+      setChat((prev) =>
+        passive &&
+        prev?.version === value.version &&
+        prev?.events.at(-1)?.seq === value.events.at(-1)?.seq &&
+        prev?.phase === value.phase &&
+        prev?.mine === value.mine &&
+        prev?.reclaimable === value.reclaimable
+          ? prev
+          : { ...value, draftToken: prev?.draftToken },
+      )
+      if (!passive) setError('')
     } catch {
       if (!signal?.aborted) setError('Conversation unavailable. Reload to try again.')
     }
@@ -360,30 +497,50 @@ function Detail({
     (!kind && c.reason === 'ADDRESS_ISSUE' && !chat?.proposal.date && !chat?.proposal.slot)
   const mutedAddress = kind === 'address' && phase === 'confirming' && !chat?.preview
   useEffect(() => {
-    if (phase !== 'collecting' || !chat || sending || chat.events.some((e) => e.kind === 'inbound'))
-      return
+    if (!chat || sending) return
     const ac = new AbortController()
-    const interval = window.setInterval(() => {
-      if (!document.hidden) void load(ac.signal)
-    }, 30000)
+    const refresh = () => {
+      if (!document.hidden) void load(ac.signal, true)
+    }
+    const timer = window.setInterval(refresh, 3500)
+    document.addEventListener('visibilitychange', refresh)
     return () => {
       ac.abort()
-      window.clearInterval(interval)
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
     }
-  }, [chat, phase, sending, c.id])
+  }, [chat, sending, c.id])
+  async function act(action: string) {
+    if (!chat || sending) return
+    request.current++
+    setSending(true)
+    setError('')
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operator, action, id: c.id, version: chat.version }),
+      })
+      const value = await res.json()
+      if (!res.ok) {
+        await load(undefined, true)
+        setError(value.error ?? 'Case unavailable')
+        return
+      }
+      setChat({ ...value, draftToken: chat.draftToken })
+      update(c.id, value.phase)
+    } catch {
+      setError('Action uncertain. Reload before retrying.')
+    } finally {
+      setSending(false)
+    }
+  }
   const stopped = phase === 'stopped'
   const confirming = phase === 'confirming'
-  const final = [
-    'scheduled',
-    'updated',
-    'returned',
-    'prepaid',
-    'review',
-    'closed',
-    'handoff',
-  ].includes(phase)
+  const final = ['scheduled', 'updated', 'returned', 'prepaid', 'review', 'closed'].includes(phase)
   async function send(text: string) {
     if (!chat || !text.trim() || sending || stopped) return
+    request.current++
     setSending(true)
     setError('')
     try {
@@ -408,7 +565,7 @@ function Detail({
         return
       }
       const next: Chat = await r.json()
-      setChat(next)
+      setChat({ ...next, mine: chat.mine && next.owner === chat.owner })
       update(c.id, next.phase)
       setDraft('')
     } catch {
@@ -459,6 +616,7 @@ function Detail({
             </select>
           </label>
         </div>
+        {chat && <Desk phase={phase} chat={chat} act={act} busy={sending} />}
         <div className="messages" aria-live="polite">
           <div className="day">TMS sandbox · {labels[phase]}</div>
           {chat && !stopped && c.opening && (
@@ -473,7 +631,13 @@ function Detail({
             .filter((e) => ['inbound', 'reply', 'reminder'].includes(e.kind))
             .map((e) => (
               <div key={e.seq} className={'bubble ' + (e.actor === 'customer' ? 'outgoing' : '')}>
-                <strong>{e.actor === 'customer' ? 'Customer' : 'Dellivery'}</strong>
+                <strong>
+                  {e.actor === 'customer'
+                    ? 'Customer'
+                    : e.actor === 'operator'
+                      ? 'Delivery desk'
+                      : 'Dellivery'}
+                </strong>
                 <p lang={e.actor === 'customer' ? undefined : locale}>
                   {chat.preview && e.seq === chat.events.at(-1)?.seq ? chat.preview : e.detail}
                 </p>
@@ -511,7 +675,9 @@ function Detail({
             <>
               {chat && (
                 <div className="quick">
-                  {confirming ? (
+                  {phase === 'draft' || phase === 'consented' || phase === 'handoff' ? (
+                    <small>{labels[phase]} · automatic replies paused</small>
+                  ) : confirming ? (
                     <>
                       <button
                         disabled={sending || mutedAddress}
@@ -644,6 +810,41 @@ function Detail({
           <dt>Preferred language</dt>
           <dd>{langName(c)}</dd>
         </dl>
+        <div className="statuscard">
+          <strong>{labels[phase]}</strong>
+          <small>
+            {chat?.owner === 'desk'
+              ? 'Desk queue'
+              : chat?.owner === 'agent'
+                ? 'Agent'
+                : chat?.owner}{' '}
+            · {ageOf(c)}
+          </small>
+          <small>
+            {chat?.proposal.date
+              ? [chat.proposal.date, chat.proposal.slot, 'IST'].join(' ')
+              : kind === 'address'
+                ? 'Address protected'
+                : kind || 'No proposed change'}
+          </small>
+          <small>
+            {phase === 'review'
+              ? 'Reconcile before retrying'
+              : phase === 'writing'
+                ? 'TMS write in progress'
+                : phase === 'draft'
+                  ? 'Review and send proposal'
+                  : phase === 'consented'
+                    ? 'Operator approval needed'
+                    : phase === 'confirming'
+                      ? 'Awaiting customer consent'
+                      : phase === 'handoff'
+                        ? 'Take over this case'
+                        : final || stopped
+                          ? 'No further action'
+                          : 'Waiting for a reply'}
+          </small>
+        </div>
         <div className="activity">
           <h3>Delivery activity</h3>
           {chat?.events
@@ -686,21 +887,42 @@ function App() {
   const [mobile, setMobile] = useState(!!location.hash)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState(false)
-  async function refresh() {
-    setBusy(true)
+  const revision = useRef('')
+  const fetching = useRef(false)
+  async function refresh(passive = false) {
+    if (fetching.current) return
+    fetching.current = true
+    if (!passive) setBusy(true)
     try {
-      const res = await fetch('/api/inbox', { signal: AbortSignal.timeout(20000) })
+      const res = await fetch(
+        '/api/inbox' + (passive ? '?rev=' + encodeURIComponent(revision.current) : ''),
+        { signal: AbortSignal.timeout(20000) },
+      )
       if (!res.ok) throw Error()
-      setData(await res.json())
+      if (res.status !== 204) {
+        const result: Inbox = await res.json()
+        revision.current = result.revision
+        setData(result)
+      }
       setError(false)
     } catch {
       setError(true)
     } finally {
+      fetching.current = false
       setBusy(false)
     }
   }
   useEffect(() => {
     void refresh()
+    const tick = () => {
+      if (!document.hidden) void refresh(true)
+    }
+    const timer = setInterval(tick, 5000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [])
   const current = selected ? data?.items.find((c) => c.id === selected) : data?.items[0]
   function choose(c: Conversation) {
@@ -731,16 +953,21 @@ function App() {
             title="Reload saved inbox"
             aria-label="Refresh inbox"
             disabled={busy}
-            onClick={refresh}
+            onClick={() => void refresh()}
             className="square"
           >
             <RefreshCw size={16} className={busy ? 'spin' : ''} />
           </button>
         </div>
       </header>
+      {data && (
+        <div className={mobile && current ? 'metrics-host hide-small' : 'metrics-host'}>
+          <Report m={data.metrics} />
+        </div>
+      )}
       {error && (
         <div role="alert">
-          The inbox could not refresh. <button onClick={refresh}>Try again</button>
+          The inbox could not refresh. <button onClick={() => void refresh()}>Try again</button>
         </div>
       )}
       {data ? (
@@ -748,9 +975,10 @@ function App() {
           <Queue all={data.items} selected={current?.id} choose={choose} />
           {current ? (
             <Detail
-              key={current.id + (data.lastSync ?? '')}
+              key={current.id}
               c={current}
-              update={(id, phase) =>
+              update={(id, phase) => {
+                void refresh(true)
                 setData(
                   (d) =>
                     d && {
@@ -758,7 +986,7 @@ function App() {
                       items: d.items.map((item) => (item.id === id ? { ...item, phase } : item)),
                     },
                 )
-              }
+              }}
               back={() => {
                 setMobile(false)
                 history.replaceState(null, '', location.pathname)

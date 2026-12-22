@@ -5,6 +5,7 @@ import { runtimeConfig } from './http.ts'
 import { session, RequestError, type Runtime } from './journal.ts'
 import { start, thread, turn } from './conversations.ts'
 import { TmsError } from './tms.ts'
+import { command, operate } from './desk.ts'
 
 let locks: Runtime['locks'] | undefined
 export function runtime(): Runtime {
@@ -88,11 +89,31 @@ export function route(name: 'start' | 'message' | 'chat', factory = runtime) {
         const scoped = await session(rt, handle)
         return send(200, await turn(scoped.rt, scoped.id, text))
       }
+      const operation = command.safeParse(body)
+      if (operation.success) {
+        await operate(rt, operation.data)
+        return send(200, await thread(rt, operation.data.id, false, operation.data.operator))
+      }
       const opening = z
-        .object({ id: uuid, open: z.literal(true) })
+        .object({
+          id: uuid,
+          open: z.boolean(),
+          operator: uuid.optional(),
+          draftToken: z.string().length(64).optional(),
+        })
         .strict()
         .safeParse(body)
-      if (opening.success) return send(200, await thread(rt, opening.data.id, true))
+      if (opening.success)
+        return send(
+          200,
+          await thread(
+            rt,
+            opening.data.id,
+            opening.data.open,
+            opening.data.operator,
+            opening.data.draftToken,
+          ),
+        )
       const { id, text, version, draftToken } = chat.parse(body)
       const response = await turn(rt, id, text, version, draftToken)
       const current = await thread(rt, id)

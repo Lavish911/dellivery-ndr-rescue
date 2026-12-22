@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto'
+import { assigned, ownerName, identity, expired } from './desk.ts'
 import { fingerprint, transaction } from './db.ts'
 import {
   bind,
@@ -110,11 +111,11 @@ export async function turn(
     if (!canResume) original.proposal = {}
     const parsed = interpret(text, original, now)
     const { decision: intent, locale } = parsed
-    const active = ['collecting', 'confirming'].includes(original.phase)
+    const active = ['collecting', 'confirming', 'draft', 'consented'].includes(original.phase)
     const prepared =
       intent === 'address' &&
       active &&
-      original.owner === 'agent' &&
+      (original.owner === 'agent' || assigned(original)) &&
       !original.stopped &&
       (expectedVersion === undefined || expectedVersion === original.version) &&
       permitted(original.brand, locale, 'address')
@@ -174,7 +175,9 @@ export async function turn(
         await log('agent', 'reply', receipt)
         return { run: true, receipt }
       }
-      if (chat.owner !== 'agent' || chat.phase === 'closed') return { messages: [] }
+      const human = assigned(chat)
+      if (chat.phase === 'closed' || (chat.owner !== 'agent' && !human)) return { messages: [] }
+      if (human && (!active || expired(chat, now))) return { messages: [] }
       if (chat.phase === 'writing') return { run: true }
       const previous = chat.proposal.kind ?? 'reattempt'
       if (chat.phase === finalPhase[previous]) {
@@ -190,6 +193,20 @@ export async function turn(
         kind: string,
         detail?: string,
       ) => {
+        if (human) {
+          const draft = phase === 'confirming'
+          const safe = draft && p.kind === 'address' ? phrase(locale, 'address') + ' •••' : reply
+          await c.query(
+            `UPDATE conversation SET phase=$2,proposal=$3,locale=$4,suggestion=$5,version=version+1 WHERE id=$1`,
+            [id, draft ? 'draft' : 'collecting', p, locale, draft ? safe : null],
+          )
+          await log(
+            'system',
+            draft ? 'suggested' : 'awaiting_desk',
+            draft ? safe : 'Customer message · automatic replies paused',
+          )
+          return { messages: [] }
+        }
         await c.query(
           `UPDATE conversation SET version=version+1,phase=$2,proposal=$3,locale=$4,
         owner=CASE WHEN $2='handoff' THEN 'desk' ELSE owner END,misses=$5 WHERE id=$1`,
@@ -254,6 +271,18 @@ export async function turn(
             'validation',
             'Expired proposal invalidated',
           )
+        if (human) {
+          await c.query(
+            "UPDATE conversation SET phase='consented',version=version+1,locale=$2 WHERE id=$1",
+            [id, locale],
+          )
+          await log(
+            'system',
+            'confirmed',
+            'Customer confirmed ' + previous + ' · waiting for operator approval',
+          )
+          return { messages: [] }
+        }
         await c.query("UPDATE conversation SET phase='writing',locale=$2 WHERE id=$1", [id, locale])
         await log('system', 'confirmed', 'Confirmed ' + previous + ' · version ' + chat.version)
         await enqueue(c, chat, trace, previous)
@@ -356,7 +385,13 @@ export async function turn(
   })
 }
 
-export async function thread(rt: Runtime, id: string, open = false) {
+export async function thread(
+  rt: Runtime,
+  id: string,
+  open = false,
+  operator?: string,
+  token?: string,
+) {
   return transaction(rt.db, async (c) => {
     const chat = await loadChat(c, rt.tenant, id, true)
     if (open && chat.status === 'open' && !chat.stopped && chat.phase === 'collecting')
@@ -368,6 +403,14 @@ export async function thread(rt: Runtime, id: string, open = false) {
     )
     return {
       version: chat.version,
+      owner: ownerName(chat.owner),
+      mine: !!operator && identity(operator) === chat.owner && !expired(chat, clock(rt)),
+      reclaimable: assigned(chat) && expired(chat, clock(rt)),
+      suggestion: chat.suggestion,
+      preview:
+        chat.phase === 'confirming' && chat.proposal.sealed && token === draftToken(chat.proposal)
+          ? confirmation(addressSchema.parse(unpack(id, chat.proposal)), chat.locale)
+          : undefined,
       importedAt: chat.imported_at,
       preparedAt: chat.created_at,
       phase: chat.stopped ? 'stopped' : chat.phase,

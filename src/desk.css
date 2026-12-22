@@ -1,0 +1,285 @@
+.metrics-host,
+main {
+  width: 95.4%;
+  max-width: 1670px;
+  margin: 16px auto;
+}
+main {
+  height: calc(100dvh - 215px);
+  min-height: 530px;
+}
+.metrics {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  text-align: left;
+  border: 1px solid #dde5e1;
+  box-shadow: 0 2px 5px #224e4107;
+  background: #fff;
+  border-radius: 16px;
+  padding: 15px 4px;
+  gap: 0;
+}
+.metrics:hover {
+  border-color: #90b6ab;
+}
+.metric {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 10px;
+  padding: 0 1.4vw;
+  align-items: baseline;
+  border-right: 1px solid var(--line);
+}
+.metric span,
+.see-report,
+.ownerline,
+.opbuttons {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.metric span {
+  grid-column: span 2;
+  color: #536963;
+  font-size: 12px;
+  font-weight: 540;
+}
+.metric svg {
+  color: var(--green);
+}
+.metric b {
+  font-size: 22px;
+  font-weight: 640;
+  letter-spacing: -0.7px;
+  white-space: nowrap;
+}
+.metric small {
+  grid-column: auto;
+  color: var(--muted);
+  line-height: 1.25;
+  font-size: 11px;
+}
+.see-report {
+  padding: 0 1.3vw;
+  font-weight: 610;
+  color: var(--green);
+}
+.report-modal {
+  width: min(660px, 94vw);
+  border: 0;
+  border-radius: 18px;
+  color: inherit;
+  padding: 25px;
+  max-height: 90dvh;
+}
+.report-modal::backdrop {
+  background: #0a221d6b;
+}
+.report-modal p {
+  color: #536963;
+  line-height: 1.65;
+  font-size: 13px;
+  margin: 14px 0;
+}
+.figures,
+.rates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.figures div {
+  background: #f1f6f4;
+  padding: 10px;
+  border-radius: 8px;
+}
+.figures b {
+  display: block;
+  margin-top: 4px;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.rates {
+  grid-template-columns: 1fr 1fr;
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+.rates input {
+  border: 1px solid #c8d4d0;
+  border-radius: 7px;
+  padding: 8px;
+  margin-top: 5px;
+}
+.rates input:focus {
+  border-color: var(--green);
+}
+.totals div {
+  background: #dff2e9;
+  color: #175442;
+}
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-height: 165px;
+  overflow: auto;
+  gap: 6px;
+}
+.flag {
+  font-size: 10px;
+  color: #965913;
+  margin-left: 6px;
+  font-weight: 580;
+}
+.report.attention {
+  border-left: 3px solid #ba6530;
+}
+.report.manual {
+  border-left: 3px solid #4377a8;
+}
+.deskbar {
+  background: #f8fbfa;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 20px;
+  font-size: 12px;
+  max-height: 32%;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.deskbar.owned {
+  background: #ecf4fc;
+  color: #204d73;
+}
+.deskbar small,
+.statuscard small {
+  display: block;
+  margin: 5px 0;
+}
+.ownerline strong {
+  margin-right: auto;
+}
+.deskbar button {
+  background: white;
+  padding: 7px 10px;
+  border: 1px solid #b6d1cc;
+  border-radius: 7px;
+  color: #145b4a;
+  font-weight: 580;
+}
+.deskbar .claim,
+.opbuttons button:first-child {
+  background: var(--green);
+  color: white;
+  border-color: var(--green);
+}
+.opbuttons {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.statuscard {
+  margin: 12px 0;
+  background: #f2f6f4;
+  border-radius: 10px;
+  font-size: 13px;
+  padding: 12px;
+}
+.statuscard small:last-child {
+  margin-bottom: 0;
+}
+.chathead {
+  min-height: 66px;
+}
+.messages {
+  min-height: 90px;
+}
+.details {
+  z-index: 3;
+}
+@media (max-width: 1230px) {
+  .metric {
+    display: block;
+  }
+  .metric small {
+    display: block;
+  }
+  .metric b {
+    font-size: 18px;
+    line-height: 1.6;
+  }
+  .metrics {
+    padding: 10px 4px;
+  }
+  main {
+    height: calc(100dvh - 225px);
+  }
+}
+@media (max-width: 940px) {
+  .metric span {
+    font-size: 11px;
+  }
+  .metric svg,
+  .see-report svg {
+    display: none;
+  }
+  .see-report {
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px) {
+  .hide-small {
+    display: none;
+  }
+  .metrics-host {
+    margin: 0;
+    width: 100%;
+  }
+  .metrics {
+    border-radius: 0;
+    display: flex;
+    padding: 11px 0;
+    height: 86px;
+  }
+  .metric {
+    flex: 1;
+    min-width: 0;
+    padding: 0 9px;
+  }
+  .metric:nth-child(4),
+  .metric:nth-child(5),
+  .metric small {
+    display: none;
+  }
+  .metric span {
+    font-size: 11px;
+  }
+  .metric b {
+    font-size: 16px;
+  }
+  .see-report {
+    padding: 7px;
+    font-size: 12px;
+  }
+  main {
+    width: 100%;
+    margin: 0;
+    min-height: 0;
+    height: calc(100dvh - 146px);
+  }
+  main.view-chat {
+    height: calc(100dvh - 60px);
+  }
+  .figures {
+    grid-template-columns: 1fr 1fr;
+  }
+  .report-modal {
+    padding: 18px;
+  }
+  .deskbar {
+    padding: 7px 13px;
+  }
+  .opbuttons button {
+    font-size: 11px;
+  }
+  .metrics-host .metric span {
+    white-space: nowrap;
+  }
+}

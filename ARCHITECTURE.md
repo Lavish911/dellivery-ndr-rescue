@@ -56,7 +56,7 @@ Reads, retries and writes reserve slots in short transactions under a tenant loc
 
 - PostgreSQL provides durable work and cross-instance locks without an extra queue service. Long TMS delays can occupy a dedicated connection. Monitor pool pressure and the oldest pending job as volume grows.
 - Vercel runs the worker inline. A repeated turn can resume a pending job. The Node server also recovers at startup. `npm run recover` sweeps up to 50 pending conversations with usable credentials. Use `npm run recover -- <internal-conversation-uuid>` to limit recovery to one chat. Vercel has no resident write sweeper or feed poller. Run a persistent worker before promising continuous outreach or autonomous recovery.
-- The preloaded demo reads one reduced queue for client-side filtering. Move pagination and filters to the server for a larger rollout. Staff takeover and operational metrics remain for Day 4.
+- The preloaded demo reads one reduced queue for client-side filtering. Move pagination and filters to the server for a larger rollout. The Day 4 desk uses polling with an inbox revision to skip unchanged data.
 
 ## Day 3 decisions and evidence
 
@@ -83,3 +83,17 @@ A fresh AES-GCM nonce protects each address draft with the chat ID as authentica
 A chat stores the first displayed opener, first reply and reminder times. Feed imports do not arm timers. The Node process and a protected Vercel route share a bounded sweep. The scheduled GitHub workflow has no checkout step or repository permissions. The worker locks the contact and shipment, reads current TMS status, then locks the conversation again and verifies phase, ownership, reply and suppression immediately before writing a reminder. One event becomes a customer chat bubble. No external WhatsApp messages are sent. Opening a conversation and replying are separate events.
 
 Default thresholds are 30 minutes for a single reminder and 90 minutes from opener to desk handoff. A late scan past 90 minutes goes directly to the desk. An explicit human request or repeated ambiguity assigns the desk immediately. Assignment sets the owner to `desk` and silences the agent except for STOP. The Vercel scheduler is best effort, with 12 due chats per invocation. A persistent queue and alerts on overdue cases are needed before committing to an outreach SLA.
+
+## Live desk and ownership
+
+The browser requests the selected chat every 3.5 seconds and checks the queue every five seconds while visible. A revision combines the latest event sequence, scan checkpoint, new imports and current minute. Unchanged polls return 204. The protected scheduled route checks the first and last open pages and advances the cursor by up to eight pages per run. It commits the cursor after every page so missing webhooks, retries and restarts converge on the next complete scan. GitHub scheduling latency and the TMS quota affect freshness.
+
+A random per-tab capability is hashed before storage. The UI exposes a short label. This prevents casual cross-tab conflicts in the public synthetic pilot. A real deployment requires authenticated operators, tenant-scoped roles and revocation. A takeover uses the same contact and shipment locks as customer turns, plus a versioned transaction. It clears any previous proposal and pauses agent messages and timers. A competing operator gets a conflict. An assignment expires after 20 minutes without an operator message. Reclaiming discards previous approval.
+
+The desk uses approved prompts and masked proposals. In assisted mode, a customer message can create a draft without sending a bot reply. Only an operator can send the proposal. Customer acceptance changes the phase to consented. The assigned operator can then apply the change. The durable job records the authorizing owner. The worker rechecks ownership and eligibility on dispatch. Release, closure and a new takeover are blocked during dispatch or review. Review checks use the TMS evidence without creating a new job. STOP overrides assignments and suppressed recipients stay silent.
+
+## Report definitions
+
+The database joins the tenant's NDRs to chat events and write jobs. The report groups by AWB. First contact uses the first displayed opener and falls back to the earliest contact event for legacy chats. An inbound turn counts as reached. Historical imports arrived more than 30 minutes after the failed attempt. Timely contact and rescue percentages use the full imported cohort, including historical reports. Handoffs, abuse and suppression are separate counts. Resolution time runs from the first failed attempt to the latest verified operational write. Median and p90 use linear interpolation. An opt-out alone never counts as resolved. A later verified return supersedes a rescue.
+
+Platform cost is total model, voice and allocated infrastructure spend plus outbound messages times the channel rate. All conversations count toward spend. Labor uses a separate cost per assisted shipment. Divide by distinct provisional rescues. A zero denominator displays N/A. The ₹10 threshold is a pilot target. The report cannot infer completed deliveries or real RTO rates from the NDR-only feed.

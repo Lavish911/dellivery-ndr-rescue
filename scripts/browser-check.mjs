@@ -46,9 +46,12 @@ try {
       'attempted_at',
       'awb',
       'brand',
+      'contacted',
+      'failed',
       'id',
       'language',
       'opening',
+      'owner',
       'phase',
       'reason',
     ])

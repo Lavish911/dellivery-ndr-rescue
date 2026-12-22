@@ -2,9 +2,19 @@
 
 [Open the delivery inbox](https://dellivery-ndr-rescue-six.vercel.app) · [Pilot discovery](docs/discovery.md) · [Architecture](ARCHITECTURE.md) · [CI](https://github.com/Lavish911/dellivery-ndr-rescue/actions)
 
-**Day 3 · India AI Open · Forward Deployed Engineer, Build**
+**Day 4 · India AI Open · Forward Deployed Engineer, Build**
 
 The desk can search failed cash-on-delivery shipments by air waybill (AWB), inspect a masked timeline and resolve missed deliveries through a WhatsApp-style chat. This public app uses synthetic sandbox shipments. No login is required. Only enter fictional data.
+
+## Run the delivery desk
+
+1. Open an untouched **Future delivery** report. Open the same URL in an independent private browser window for the customer. The pilot assigns a random operator identity to each browser tab. There are no staff credentials. Use only synthetic shipments.
+2. Select **Take over** and **Ask for slot**. Operator replies use approved multilingual messages. The agent pauses and the second window shows the assignment. In the customer window, choose a date and time.
+3. Review the proposed change on the desk. Select **Send proposal**. Have the customer confirm it. Only the owner can now **Apply confirmed change**. Verify a single TMS result in Delivery activity. For payment and return, use the corresponding offer buttons. **Ask for address** collects the customer's details privately.
+4. **Release** clears pending consent and returns the case to the agent. **Close chat** makes no shipment change. An inactive assignment is reclaimable after 20 minutes. **Check TMS** handles interrupted or uncertain writes. STOP always remains available.
+5. Search by AWB or brand. Combine status, failure reason, language, brand, assignee, age and issue filters. The queue prioritizes desk handoffs, prepared changes and reconciliation. Visible pages check for chat updates every 3.5 seconds and inbox changes every 5 seconds.
+
+Select the metric strip to open **Report**. This covers all imported shipments in the demo tenant, independent of queue filters. Enter rupee amounts in the calculator. Rates are temporary scenario inputs. Defaults assume zero billable sandbox spend. Actual infrastructure, messaging and labor costs require invoices or an allocation. A verified rescue is provisional until the courier delivers the parcel.
 
 ## Try the Hindi chat
 
@@ -13,7 +23,7 @@ The desk can search failed cash-on-delivery shipments by air waybill (AWB), insp
 3. Send `सही पिनकोड 110016 है`. Check the address in the private preview. Select **पुष्टि करें** to make the sandbox change. The timeline will show verification without the address. Reloading hides the private preview.
 4. On **Cash unavailable**, try `क्या मैं ऑनलाइन भुगतान कर सकता हूँ?`. The TMS sends a link only after confirmation. The result stays payment pending. On **Delivery refused**, use `मैंने यह ऑर्डर नहीं किया` to see the clarification before a return.
 
-For delivery changes, confirmation applies only to the current proposal. On an ambiguous message the agent asks for clarification or assigns the conversation to the desk. An abusive reply closes the chat without a return. Human assignment is visible in the inbox. Manual takeover and operator messaging are planned for Day 4.
+For delivery changes, confirmation applies only to the current proposal. On an ambiguous message the agent asks for clarification or assigns the conversation to the desk. An abusive reply closes the chat without a return. Human assignment is visible in the inbox. Operators can take over a conversation from the chat header.
 
 ## Try one reschedule
 
@@ -33,9 +43,9 @@ Public demo changes persist and affect other demo users. The displayed timestamp
 | M1 | [Discovery](docs/discovery.md), checked at two A4 pages | Validate pilot assumptions with operations |
 | M2, M4 | Open and closed feed, AWB lookup, shared quotas, TMS verification and recovery for all five write endpoints | Automated sweeping of interrupted writes on Vercel |
 | M3 | Five openers, four languages, slot and address correction, serviceability, prepaid, returns, opt-out, reminders and desk handoff | Wider testing of new phrasing and real timing |
-| M5 | Search, reason and language filters, conversation, timeline and assignment status | Live queue, staff takeover and metrics |
+| M5 | Live queue, seven filters, conversation, timeline, operator takeover, controlled replies, handback and metrics | Production staff authentication |
 | M6 | Tenant isolation, STOP, local classification, encrypted address drafts, masked history, no compensation promises | Staff authorization before any real customer data |
-| G1, G2 | [300-case replay](docs/verification.md) and [brand rules](server/brands.ts) | Cost per rescue and approved brand exceptions |
+| G1, G2 | [300-case replay](docs/verification.md) with a rupee cost report and [brand rules](server/brands.ts) | Actual billing data and approved brand exceptions |
 | Bonus | Hindi in Devanagari, Tamil script and live pincode serviceability | No outbound voice calls |
 
 ## Evaluation interface
@@ -104,7 +114,7 @@ For live checks using synthetic shipments run `node --env-file=.env scripts/flow
 
 The Vite frontend and Node handlers run on Vercel. Neon hosts PostgreSQL. Configure `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `TMS_API_KEY`, `NDR_DATA_KEY` and `ENABLE_EVAL` server-side. Migrate the database and sync the correct tenant before deploying. Never prefix secrets with `VITE_`. Confirm [health](https://dellivery-ndr-rescue-six.vercel.app/api/health) and use the exact hooks above with a separate key.
 
-Vercel handles a write during its incoming request. The Node process resumes pending operations on startup. A repeated turn can resume an interrupted operation. Run `npm run recover` with the matching database and secrets to sweep pending jobs on a serverless deployment. Review uncertain results against the courier timeline before intervention. Feed polling and write recovery have no resident process on Vercel.
+Vercel handles a write during its incoming request. The Node process resumes pending operations on startup. A repeated turn can resume an interrupted operation. Run `npm run recover` with the matching database and secrets to sweep pending jobs on a serverless deployment. Review uncertain results against the courier timeline before intervention. The protected scheduled workflow also polls up to ten TMS pages per run, resuming from a durable cursor. Write recovery on Vercel is request-driven.
 
 The Node server checks silent chats every minute. The [scheduled workflow](.github/workflows/follow-ups.yml) requests a bounded sweep every five minutes on the public deployment. Set the same independent random `FOLLOWUP_SECRET` of at least 32 characters in GitHub Actions and Vercel. Point the workflow at your own deployment if forking. The workflow only calls `POST /api/follow-ups`. An opener starts a timer when a chat opens. By default one reminder is due after 30 minutes and desk assignment is due 90 minutes after opening. Adjust `REMINDER_MINUTES` and `HANDOFF_MINUTES` if needed. A late sweep skips an overdue reminder once handoff is due. Scheduler delays are possible.
 
@@ -116,5 +126,7 @@ The Node server checks silent chats every minute. The [scheduled workflow](.gith
 | 21–22 Dec 2026 | Codex implemented conversation state, local intent classification, guarded TMS actions, evaluation handlers, timeline and tests. | Synthetic and real sandbox runs, concurrent turns, opt-out, crash after commit, and browser tests. |
 
 The Day 3 milestone was implemented on 22 Dec 2026 with Codex assistance on dialogue rules, encrypted drafts, reminders, UI, tests and deployment. The first replay missed eight Hinglish scheduling requests. The classifier now distinguishes being away from home from asking to change an address. A separate browser check identified and fixed a private preview appearing in the activity panel.
+
+On 22 Dec 2026 Codex helped implement the Day 4 console, operator ownership, metrics, polling and cost calculations. Verification included two browser sessions, database races, a sandbox worker restart, the 300-case replay and CI. Run `node scripts/desk-check.mjs http://127.0.0.1:3000` with Chrome and a seeded demo database. This test changes a real synthetic shipment and simulates network failures.
 
 The local Naive Bayes classifier chooses whether an ambiguous message merits a scheduling question. It has no authority to confirm, create a booking or call the TMS. No customer text is sent to a third-party model.

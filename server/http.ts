@@ -22,7 +22,23 @@ export function readEndpoint(kind: 'health' | 'inbox') {
         await db.query('SELECT 1 FROM sync_cursor LIMIT 1')
         res.end(JSON.stringify({ ok: true }))
       } else {
-        res.end(JSON.stringify(await inbox(db, tenant)))
+        const {
+          rows: [state],
+        } = await db.query(
+          `SELECT (SELECT max(seq) FROM chat_event e JOIN conversation c ON c.id=e.conversation_id WHERE c.tenant=$1) AS seq,
+        (SELECT updated_at FROM sync_cursor WHERE tenant=$1) AS scan,
+        (SELECT max(imported_at) FROM ndr WHERE tenant=$1) AS latest`,
+          [tenant],
+        )
+        const revision = [
+          state.seq,
+          state.scan?.getTime(),
+          state.latest?.getTime(),
+          Math.floor(Date.now() / 60000),
+        ].join('-')
+        if (new URL(req.url ?? '/', 'http://localhost').searchParams.get('rev') === revision) {
+          res.writeHead(204).end()
+        } else res.end(JSON.stringify({ ...(await inbox(db, tenant)), revision }))
       }
     } catch {
       res.writeHead(503).end(JSON.stringify({ error: 'Desk temporarily unavailable' }))

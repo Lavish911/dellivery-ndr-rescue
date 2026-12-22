@@ -1,3 +1,4 @@
+import { metrics } from '../shared/metrics.ts'
 import type { Pool, PoolClient } from 'pg'
 import { opener } from './opener.ts'
 import type { Feed, Page, Report } from './tms.ts'
@@ -30,7 +31,7 @@ export async function savePage(c: PoolClient, tenant: string, feed: Feed, events
 }
 
 type Reader = { page: (feed: Feed, n: number) => Promise<Page> }
-export async function sync(db: Pool, tenant: string, client: Reader) {
+export async function sync(db: Pool, tenant: string, client: Reader, maxPages = Infinity) {
   const c = await db.connect()
   let locked = false
   const counts = { openPages: 0, closedPages: 0, openRead: 0, closedRead: 0 }
@@ -42,8 +43,21 @@ export async function sync(db: Pool, tenant: string, client: Reader) {
       .rows[0]
     let feed: Feed = cursor?.feed ?? 'open'
     let page: number = cursor?.page ?? 1
+    // The sandbox appends new failures to the tail. Keep the full scan's
+    // checkpoint independent of these two early reads on bounded sweeps.
+    const edges = new Map<number, Page>()
+    if (Number.isFinite(maxPages)) {
+      const first = await client.page('open', 1)
+      edges.set(1, first)
+      const tail = Math.ceil(first.total / 50)
+      if (tail > 1) edges.set(tail, await client.page('open', tail))
+      for (const [n, edge] of edges) {
+        if (feed !== 'open' || page !== n) await savePage(c, tenant, 'open', edge.data)
+      }
+    }
     for (;;) {
-      const batch = await client.page(feed, page)
+      const batch =
+        (feed === 'open' ? edges.get(page) : undefined) ?? (await client.page(feed, page))
       const finished = feed === 'closed' && batch.next_page === null
       counts[feed === 'open' ? 'openPages' : 'closedPages']++
       counts[feed === 'open' ? 'openRead' : 'closedRead'] += batch.data.length
@@ -64,7 +78,7 @@ export async function sync(db: Pool, tenant: string, client: Reader) {
         await c.query('ROLLBACK')
         throw e
       }
-      if (finished) return counts
+      if (finished || counts.openPages + counts.closedPages >= maxPages) return counts
       page = nextPage
       feed = nextFeed
     }
@@ -81,15 +95,77 @@ export async function sync(db: Pool, tenant: string, client: Reader) {
 
 export async function inbox(db: Pool, tenant: string) {
   const { rows } = await db.query(
-    `SELECT id,awb,brand,reason,attempt_no,attempted_at,language,
-      CASE WHEN s.contact_tag IS NOT NULL THEN '' ELSE opening END AS opening,
-      CASE WHEN s.contact_tag IS NOT NULL THEN 'stopped' ELSE phase END AS phase
-    FROM ndr n JOIN conversation USING(tenant,ndr_id)
-    LEFT JOIN suppression s ON s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb)
-    WHERE n.tenant=$1 AND (status='open' OR phase IN ('scheduled','review','writing','stopped','updated','prepaid','returned','handoff','closed'))
-    ORDER BY CASE WHEN s.contact_tag IS NULL AND phase IN ('collecting','confirming','writing') THEN 0 ELSE 1 END, attempted_at DESC,awb`,
+    `WITH cases AS (
+     SELECT c.*,n.awb,n.brand,n.reason,n.attempt_no,n.attempted_at,coalesce(c.locale,n.language) AS language,n.status,n.imported_at,
+       (s.contact_tag IS NOT NULL) AS opted
+     FROM ndr n JOIN conversation c USING(tenant,ndr_id)
+     LEFT JOIN suppression s ON s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb)
+     WHERE n.tenant=$1
+    ), events AS (
+     SELECT e.conversation_id,
+       min(e.at) FILTER (WHERE kind IN ('started','inbound','reply')) AS first_contact,
+       min(e.at) FILTER (WHERE kind='inbound') AS first_inbound,
+       bool_or(kind='takeover') AS assisted,bool_or(kind='handoff') AS handed,
+       bool_or(kind='close_politely') AS abuse,
+       count(*) FILTER(WHERE kind IN ('reply','reminder'))::int AS sends,
+       count(*) FILTER(WHERE kind='reply' AND actor='operator')::int AS manual
+     FROM chat_event e JOIN cases c ON c.id=e.conversation_id GROUP BY e.conversation_id
+    ), jobs AS (
+     SELECT j.conversation_id,bool_or(j.status IN ('blocked','review')) AS failed,
+       max(j.updated_at) FILTER(WHERE j.status='verified' AND j.action<>'opt-out') AS resolved,
+       max(j.action) FILTER(WHERE j.status='verified' AND j.action<>'opt-out') AS outcome
+     FROM write_job j JOIN cases c ON c.id=j.conversation_id GROUP BY j.conversation_id
+    )
+    SELECT c.id,awb,brand,reason,attempt_no,attempted_at,language,
+      CASE WHEN opted THEN '' ELSE opening END AS opening,
+      CASE WHEN opted THEN 'stopped' ELSE phase END AS phase,
+      CASE WHEN owner LIKE 'op:%' THEN 'Desk '||upper(substr(owner,4,6)) ELSE owner END AS owner,
+      coalesce(failed,false) AS failed,coalesce(opened_at,first_contact) AS opened,coalesce(replied_at,first_inbound) AS answered,
+      resolved,outcome,opted,coalesce(assisted,false) AS assisted,coalesce(handed,false) AS handoff,
+      coalesce(abuse,false) AS abuse,coalesce(manual,0) AS manual,
+      coalesce(sends,0)+(coalesce(opened_at,first_contact) IS NOT NULL)::int AS outbound,
+      (imported_at>attempted_at+interval '30 minutes') AS historical,
+      (status='open' OR phase IN ('scheduled','review','writing','stopped','updated','prepaid','returned','handoff','closed')) AS visible
+    FROM cases c LEFT JOIN events e ON e.conversation_id=c.id LEFT JOIN jobs j ON j.conversation_id=c.id
+    ORDER BY CASE WHEN NOT opted AND phase IN ('handoff','draft','consented','review') THEN 0 WHEN NOT opted AND phase IN ('collecting','confirming','writing') THEN 1 ELSE 2 END,attempted_at DESC,awb`,
     [tenant],
   )
   const cursor = await db.query('SELECT last_complete FROM sync_cursor WHERE tenant=$1', [tenant])
-  return { items: rows, lastSync: cursor.rows[0]?.last_complete ?? null, mode: 'live' }
+  const items = rows
+    .filter((r) => r.visible)
+    .map(
+      ({
+        id,
+        awb,
+        brand,
+        reason,
+        attempt_no,
+        attempted_at,
+        language,
+        opening,
+        phase,
+        owner,
+        failed,
+        opened,
+      }) => ({
+        id,
+        awb,
+        brand,
+        reason,
+        attempt_no,
+        attempted_at,
+        language,
+        opening,
+        phase,
+        owner,
+        failed,
+        contacted: !!opened,
+      }),
+    )
+  return {
+    items,
+    metrics: metrics(rows),
+    lastSync: cursor.rows[0]?.last_complete ?? null,
+    mode: 'live',
+  }
 }

@@ -30,6 +30,8 @@ export type Chat = {
   contact: string
   stopped: boolean
   owner: string
+  assigned_at: Date | null
+  suggestion: string | null
   status: string
   opening: string
   reason: string
@@ -42,6 +44,7 @@ export type Chat = {
   created_at: Date
 }
 export type Job = {
+  authorized_by: string
   id: string
   conversation_id: string
   version: number
@@ -75,7 +78,7 @@ export async function loadChat(
     rows: [chat],
   } = await db.query(
     `SELECT c.id,n.tenant,n.ndr_id,n.awb,c.phase,c.proposal,c.version,c.owner,c.opening,n.status,n.reason,n.imported_at,c.created_at,
-    n.brand,c.opened_at,c.replied_at,c.reminded_at,c.misses,
+    n.brand,c.opened_at,c.replied_at,c.reminded_at,c.misses,c.assigned_at,c.suggestion,
     coalesce(c.locale,n.language,'en') AS locale,coalesce(n.contact_tag,n.awb) AS contact,
     EXISTS(SELECT 1 FROM suppression s WHERE s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb)) AS stopped
     FROM conversation c JOIN ndr n USING(tenant,ndr_id)
@@ -137,9 +140,9 @@ export async function enqueue(c: PoolClient, chat: Chat, trace: string, action: 
                 note: 'Confirmed in chat ' + id.slice(0, 12),
               }
   await c.query(
-    `INSERT INTO write_job(id,conversation_id,version,trace,action,payload,status)
-  VALUES($1,$2,$3,$4,$5,$6,'pending')`,
-    [id, chat.id, chat.version, trace, action, payload],
+    `INSERT INTO write_job(id,conversation_id,version,trace,action,payload,status,authorized_by)
+  VALUES($1,$2,$3,$4,$5,$6,'pending',$7)`,
+    [id, chat.id, chat.version, trace, action, payload, chat.owner],
   )
   await event(c, chat.id, trace, 'system', 'queued', action + ' saved before dispatch')
   return id

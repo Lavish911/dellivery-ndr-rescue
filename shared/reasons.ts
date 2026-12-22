@@ -23,8 +23,13 @@ export type Conversation = {
   language: string | null
   opening: string
   phase: string
+  owner: string
+  failed: boolean
+  contacted: boolean
 }
 export type Inbox = {
+  metrics: import('./metrics').Metrics
+  revision: string
   lastSync: string | null
   items: Conversation[]
   mode: 'live' | 'snapshot'
