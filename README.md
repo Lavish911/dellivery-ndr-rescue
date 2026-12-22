@@ -41,8 +41,8 @@ Public demo changes persist and affect other demo users. The displayed timestamp
 | Area | Available | Remaining |
 |---|---|---|
 | M1 | [Discovery](docs/discovery.md), checked at two A4 pages | Validate pilot assumptions with operations |
-| M2, M4 | Open and closed feed, AWB lookup, shared quotas, TMS verification and recovery for all five write endpoints | Automated sweeping of interrupted writes on Vercel |
-| M3 | Five openers, four languages, slot and address correction, serviceability, prepaid, returns, opt-out, reminders and desk handoff | Wider testing of new phrasing and real timing |
+| M2, M4 | Open and closed feed, AWB lookup, shared quotas, TMS verification and scheduled recovery of pending writes | Review conflicting or unverified results at the desk |
+| M3 | Fresh report outreach, five openers, four languages, slot and address correction, serviceability, prepaid, returns, opt-out, one reminder and desk handoff | Human fluency review and measurement of scheduler delays |
 | M5 | Live queue, seven filters, conversation, timeline, operator takeover, controlled replies, handback and metrics | Production staff authentication |
 | M6 | Tenant isolation, STOP, local classification, encrypted address drafts, masked history, no compensation promises | Staff authorization before any real customer data |
 | G1, G2 | [300-case replay](docs/verification.md) with a rupee cost report and [brand rules](server/brands.ts) | Actual billing data and approved brand exceptions |
@@ -114,9 +114,13 @@ For live checks using synthetic shipments run `node --env-file=.env scripts/flow
 
 The Vite frontend and Node handlers run on Vercel. Neon hosts PostgreSQL. Configure `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `TMS_API_KEY`, `NDR_DATA_KEY` and `ENABLE_EVAL` server-side. Migrate the database and sync the correct tenant before deploying. Never prefix secrets with `VITE_`. Confirm [health](https://dellivery-ndr-rescue-six.vercel.app/api/health) and use the exact hooks above with a separate key.
 
-Vercel handles a write during its incoming request. The Node process resumes pending operations on startup. A repeated turn can resume an interrupted operation. Run `npm run recover` with the matching database and secrets to sweep pending jobs on a serverless deployment. Review uncertain results against the courier timeline before intervention. The protected scheduled workflow also polls up to ten TMS pages per run, resuming from a durable cursor. Write recovery on Vercel is request-driven.
+Vercel processes a confirmed write before returning the reply. A repeated turn or a background cycle can resume interrupted operations. The Node process checks on startup and every minute. Run `npm run recover` with the matching database and secrets for manual recovery. Review conflicting results against the courier timeline before intervention. Never create a replacement booking to resolve a missing response.
 
-The Node server checks silent chats every minute. The [scheduled workflow](.github/workflows/follow-ups.yml) requests a bounded sweep every five minutes on the public deployment. Set the same independent random `FOLLOWUP_SECRET` of at least 32 characters in GitHub Actions and Vercel. Point the workflow at your own deployment if forking. The workflow only calls `POST /api/follow-ups`. An opener starts a timer when a chat opens. By default one reminder is due after 30 minutes and desk assignment is due 90 minutes after opening. Adjust `REMINDER_MINUTES` and `HANDOFF_MINUTES` if needed. A late sweep skips an overdue reminder once handoff is due. Scheduler delays are possible.
+The [scheduled workflow](.github/workflows/follow-ups.yml) checks public health and calls the protected `POST /api/follow-ups` every five minutes. Set the same independent random `FOLLOWUP_SECRET` of at least 32 characters in GitHub Actions and Vercel. Point the workflow at your own deployment if forking. The inbox also requests a background cycle on Vercel when that secret is configured. A shared four-minute claim limits duplicate work across triggers. A cycle checks up to three interrupted jobs, reads up to ten pages and processes up to twelve eligible chats. Check the workflow runs and the desk's last complete scan for delays.
+
+The worker posts the opener to the web chat after checking the shipment and opt-out state. It can do so without an open browser for untouched reports newer than the handoff threshold. Older imported reports remain available for manual opening. The pilot targets first contact within 30 minutes. A queued chat message counts as contact, while a customer reply counts as reached. Scheduler delays and backlog can miss the target. One reminder is due after 30 minutes of silence and desk assignment is due after 90 minutes. Late runs go directly to the desk once handoff is due.
+
+To verify real elapsed time locally, set `REMINDER_MINUTES=1` and `HANDOFF_MINUTES=2` for a single invocation of `node --env-file=.env scripts/timer-check.ts`. Use a separate test database and an isolated sandbox tenant. This creates a synthetic shipment. Keep production thresholds at 30 and 90. See the [walkthrough guide](docs/walkthrough.md) for a demonstration and incident checklist.
 
 ## AI usage log
 
@@ -130,3 +134,5 @@ The Day 3 milestone was implemented on 22 Dec 2026 with Codex assistance on dial
 On 22 Dec 2026 Codex helped implement the Day 4 console, operator ownership, metrics, polling and cost calculations. Verification included two browser sessions, database races, a sandbox worker restart, the 300-case replay and CI. Run `node scripts/desk-check.mjs http://127.0.0.1:3000` with Chrome and a seeded demo database. This test changes a real synthetic shipment and simulates network failures.
 
 The local Naive Bayes classifier chooses whether an ambiguous message merits a scheduling question. It has no authority to confirm, create a booking or call the TMS. No customer text is sent to a third-party model.
+
+On 22 Dec 2026 Codex helped implement the Day 5 background cycle, language and consent checks, test scripts, release checks and walkthrough guide. Testing included an isolated TMS tenant, a real-time reminder test, the full replay and a history scan. A new test exposed a negated cancellation interpreted as a return request. The fix invalidates the pending change and requires a new proposal before consent.

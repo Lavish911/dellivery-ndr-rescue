@@ -1,3 +1,21 @@
+# Day 5 release verification · 22 December 2026
+
+The [implementation](https://github.com/Lavish911/dellivery-ndr-rescue/commit/fbd7be8d4d84a0b3a39f840b314e1b29e332ee05) passed [GitHub CI](https://github.com/Lavish911/dellivery-ndr-rescue/actions/runs/51121051214). The local build passed with 46 tests and zero skips. The [replay report](replay.json) matched a fresh run byte for byte. All 300 supplied cases passed both outcome and strict checks with 224 simulated mutations, zero duplicates and zero wrong or premature effects. The 130 distinct message sequences are development examples. Hidden conversation accuracy remains unknown.
+
+| Check | Evidence and boundary |
+|---|---|
+| Fresh report | The [Hindi shipment](https://dellivery-ndr-rescue-six.vercel.app/#fabf1b67-907c-4b9c-ac2a-c4898cc02a18) had a single start event about 68 seconds after the synthetic failure. No browser had opened that chat. This measures web channel publication for one report. |
+| Silence | A local worker with a fresh live sandbox shipment and real elapsed time posted one opener, exactly one reminder under competing workers after one minute and one handoff after two minutes. The TMS had no booking. Production thresholds remain 30 and 90 minutes. |
+| Protected worker | An anonymous POST returned 404. The [manual workflow](https://github.com/Lavish911/dellivery-ndr-rescue/actions/runs/51121453232) passed health and returned busy while the background cycle held the claim. A manual run alone cannot establish five-minute cadence. |
+| Restart | A local child exited after a successful sandbox write. A new process reconciled the stored job. Replayed confirmation left one dispatch, zero POST retries and one TMS booking. A separate database test exercised recovery through the scheduled cycle. |
+| Production evaluation routes | Both exact POST shapes passed with a separate sandbox key. Tests verified a corrected slot under simultaneous confirmations, Hindi address repair, Hinglish prepaid with payment pending, Tamil return, STOP and silence, safe redirects, refusal of compensation, abuse closure and errors for missing or invalid keys and unknown shipments. |
+| Clean browsers | [Desk takeover](https://dellivery-ndr-rescue-six.vercel.app/#ea9a80cf-c64c-414e-ad80-a4f244f1e23d) passed in independent browser contexts with a dropped response, a single dispatch, filters, metrics and cost inputs. [Hindi address repair](https://dellivery-ndr-rescue-six.vercel.app/#26ff4798-ad65-4857-bdc6-e7b035b87e0e) rejected an unserviceable PIN and passed on desktop and mobile with a masked reload. |
+| Safety | A new negation test exposed a cancellation misclassification. The fix clears consent for rejected slots and negated returns. Mixed-message STOP tests passed. Runtime dependency audit found zero known vulnerabilities. A local scan checked tracked history and working files against credential patterns, local key values and private dataset extensions. |
+
+For repeatability use the [README](../README.md) commands with isolated tenants. Run the live flows before the STOP test. The public chat contains synthetic reports, and later tests can change their state. No test sends a WhatsApp message or makes a voice call.
+
+---
+
 # Day 4 verification · 22 December 2026
 
 ## Live operations desk

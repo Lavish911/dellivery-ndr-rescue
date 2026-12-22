@@ -13,6 +13,11 @@ flowchart TD
   J --> D
   A -->|Run pending job| W[Write worker]
   R[Recovery command] --> W
+  S[Scheduled workflow or inbox fallback] --> B[Claim background cycle]
+  B --> W
+  B --> I
+  B --> F[Check eligibility and post opening or reminder]
+  F --> D
   W <-->|Check, write, reconcile| T
   W -->|Attempts and result| D
   D -->|Queue and timeline| U
@@ -30,7 +35,7 @@ Local Express and Vercel use the same TypeScript handlers. The browser can acces
 | `write_job` | UUID with unique chat, proposal version and action | Immutable request payload, attempt count and pending, verified, blocked or review status |
 | `suppression` | Tenant and contact tag | Time of opt-out |
 | `eval_session` | UUID handle, one per chat | Encrypted sandbox key and 24-hour expiry |
-| `sync_cursor` | Tenant | Feed, next page and last successful full scan |
+| `sync_cursor` | Tenant or prefixed maintenance key | Feed checkpoint or separate cycle claim and last successful completion |
 | `request_slot`, `pause_until` | Tenant and reservation time, tenant | Shared quota and cooldown |
 
 A new NDR on an existing AWB can have its own conversation. The public inbox exposes synthetic AWBs for desk search. Evaluation handles are separate from the inbox IDs. The application derives a tenant fingerprint from each key and a keyed tag from the contact number. When a contact is missing, suppression falls back to the AWB. Names, addresses, phone numbers, item descriptions and courier remarks are excluded from the stored NDR. The journal keeps normalized inbound summaries and approved replies. Raw messages and upstream error bodies stay out of application logs.
@@ -55,7 +60,7 @@ Reads, retries and writes reserve slots in short transactions under a tenant loc
 ## Operating trade-offs
 
 - PostgreSQL provides durable work and cross-instance locks without an extra queue service. Long TMS delays can occupy a dedicated connection. Monitor pool pressure and the oldest pending job as volume grows.
-- Vercel runs the worker inline. A repeated turn can resume a pending job. The Node server also recovers at startup. `npm run recover` sweeps up to 50 pending conversations with usable credentials. Use `npm run recover -- <internal-conversation-uuid>` to limit recovery to one chat. Vercel has no resident write sweeper or feed poller. Run a persistent worker before promising continuous outreach or autonomous recovery.
+- Vercel runs the worker inline. A repeated turn or scheduled cycle can resume a pending job. The Node server also recovers at startup and once a minute. `npm run recover` sweeps up to 50 pending conversations with usable credentials. Use `npm run recover -- <internal-conversation-uuid>` to limit recovery to one chat. Jobs in review require an evidence check and remain excluded from automatic dispatch.
 - The preloaded demo reads one reduced queue for client-side filtering. Move pagination and filters to the server for a larger rollout. The Day 4 desk uses polling with an inbox revision to skip unchanged data.
 
 ## Day 3 decisions and evidence
@@ -80,7 +85,9 @@ A fresh AES-GCM nonce protects each address draft with the chat ID as authentica
 
 ### Reminders and assignment
 
-A chat stores the first displayed opener, first reply and reminder times. Feed imports do not arm timers. The Node process and a protected Vercel route share a bounded sweep. The scheduled GitHub workflow has no checkout step or repository permissions. The worker locks the contact and shipment, reads current TMS status, then locks the conversation again and verifies phase, ownership, reply and suppression immediately before writing a reminder. One event becomes a customer chat bubble. No external WhatsApp messages are sent. Opening a conversation and replying are separate events.
+A chat stores first contact, first reply and reminder times. The importer prepares the opening. On a fresh, untouched failure the sweep posts it to the web channel and records a start event without waiting for a browser. Older historical imports can still be opened manually. First contact records channel publication, which cannot establish that someone read it. Each automated send acquires the contact and shipment locks, checks current TMS status, then locks the conversation and rechecks phase, ownership, reply and suppression. No external WhatsApp messages are sent.
+
+The GitHub workflow has no checkout or repository permissions. It checks health and requests a protected cycle. An inbox read can also start the same work through Vercel waitUntil. A conditional PostgreSQL upsert grants one four-minute claim across instances, longer than the 180-second function limit. Crashed invocations leave an expiring claim. The worker prioritizes pending opt-outs, resumes up to three pending jobs, polls the feed and checks due chats. Failed feed requests leave the checkpoint intact. An expired evaluation key prevents further automated work for its tenant until a session is renewed.
 
 Default thresholds are 30 minutes for a single reminder and 90 minutes from opener to desk handoff. A late scan past 90 minutes goes directly to the desk. An explicit human request or repeated ambiguity assigns the desk immediately. Assignment sets the owner to `desk` and silences the agent except for STOP. The Vercel scheduler is best effort, with 12 due chats per invocation. A persistent queue and alerts on overdue cases are needed before committing to an outreach SLA.
 
@@ -94,6 +101,6 @@ The desk uses approved prompts and masked proposals. In assisted mode, a custome
 
 ## Report definitions
 
-The database joins the tenant's NDRs to chat events and write jobs. The report groups by AWB. First contact uses the first displayed opener and falls back to the earliest contact event for legacy chats. An inbound turn counts as reached. Historical imports arrived more than 30 minutes after the failed attempt. Timely contact and rescue percentages use the full imported cohort, including historical reports. Handoffs, abuse and suppression are separate counts. Resolution time runs from the first failed attempt to the latest verified operational write. Median and p90 use linear interpolation. An opt-out alone never counts as resolved. A later verified return supersedes a rescue.
+The database joins the tenant's NDRs to chat events and write jobs. The report groups by AWB. First contact uses the time the opener was posted and falls back to the earliest contact event for legacy chats. An inbound turn counts as reached. Historical imports arrived more than 30 minutes after the failed attempt. Timely contact and rescue percentages use the full imported cohort, including historical reports. Handoffs, abuse and suppression are separate counts. Resolution time runs from the first failed attempt to the latest verified operational write. Median and p90 use linear interpolation. An opt-out alone never counts as resolved. A later verified return supersedes a rescue.
 
 Platform cost is total model, voice and allocated infrastructure spend plus outbound messages times the channel rate. All conversations count toward spend. Labor uses a separate cost per assisted shipment. Divide by distinct provisional rescues. A zero denominator displays N/A. The ₹10 threshold is a pilot target. The report cannot infer completed deliveries or real RTO rates from the NDR-only feed.
