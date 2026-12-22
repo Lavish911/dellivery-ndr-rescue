@@ -1,5 +1,6 @@
 {
   "framework": "vite",
+  "functions": { "api/**/*.ts": { "maxDuration": 180 } },
   "regions": [
     "bom1"
   ],

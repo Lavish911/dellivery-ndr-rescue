@@ -3,6 +3,8 @@ import { config, migrate } from './db.ts'
 import { readEndpoint, runtimeConfig } from './http.ts'
 import { sync } from './sync.ts'
 import { budget, tms } from './tms.ts'
+import { route, runtime } from './routes.ts'
+import { recover } from './worker.ts'
 
 const app = express()
 app.disable('x-powered-by')
@@ -10,7 +12,11 @@ const { db } = runtimeConfig()
 await migrate(db)
 app.get('/api/inbox', readEndpoint('inbox'))
 app.get('/api/health', readEndpoint('health'))
+app.all('/api/eval/conversations', route('start'))
+app.all('/api/eval/conversations/:id/messages', route('message'))
+app.all('/api/chat', route('chat'))
 app.use(express.static('dist'))
+void recover(runtime()).catch(() => console.error('Recovery postponed'))
 const port = Number(process.env.PORT || '3000')
 app.listen(port, process.env.HOST || '127.0.0.1', () => console.log('Desk listening on port', port))
 

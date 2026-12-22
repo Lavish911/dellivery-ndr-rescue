@@ -94,7 +94,7 @@ function Queue({
     list.current?.scrollTo(0, 0)
   }, [number, reason, language, q])
   return (
-    <aside className="queue" aria-label="Open reports">
+    <aside className="queue" aria-label="Delivery reports">
       <div className="controls">
         <div className="title">
           <h1>Delivery inbox</h1>
@@ -172,8 +172,8 @@ function Queue({
           </div>
         )}
         <div className="sort">
-          <span>Open reports</span>
-          {isFiltered ? <button onClick={reset}>Reset filters</button> : <span>Newest first</span>}
+          <span>All reports</span>
+          {isFiltered ? <button onClick={reset}>Reset filters</button> : <span>Open first</span>}
         </div>
       </div>
       <div className="reports" ref={list}>
@@ -191,7 +191,9 @@ function Queue({
                 <time>{format(c.attempted_at, true).split(',')[0]}</time>
               </span>
               <span className="awb">{c.awb}</span>
-              <span className={'tag ' + c.reason}>{reasonName(c.reason)}</span>
+              <span className={'tag ' + c.reason}>
+                {c.phase === 'collecting' ? reasonName(c.reason) : labels[c.phase]}
+              </span>
             </span>
           </button>
         ))}
@@ -227,16 +229,93 @@ function Queue({
   )
 }
 
-function Detail({ c, back }: { c: Conversation; back: () => void }) {
+type Chat = {
+  importedAt: string
+  preparedAt: string
+  phase: string
+  version: number
+  locale: string
+  available: string[]
+  proposal: { date?: string; slot?: string }
+  events: { actor: string; kind: string; seq: string; detail: string; at: string; ref: string }[]
+}
+const labels: Record<string, string> = {
+  collecting: 'Choose a delivery slot',
+  confirming: 'Awaiting confirmation',
+  scheduled: 'Re-attempt scheduled',
+  stopped: 'Opted out',
+  review: 'Desk review needed',
+  writing: 'Verifying booking',
+}
+function Detail({
+  c,
+  back,
+  update,
+}: {
+  c: Conversation
+  back: () => void
+  update: (id: string, phase: string) => void
+}) {
   const [details, setDetails] = useState(false)
   const [copied, setCopied] = useState(false)
   const [draft, setDraft] = useState('')
-  const [turns, setTurns] = useState<string[]>([])
+  const [chat, setChat] = useState<Chat>()
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
+  async function load(signal?: AbortSignal) {
+    try {
+      const r = await fetch('/api/chat?id=' + encodeURIComponent(c.id), { signal })
+      if (!r.ok) throw Error()
+      setChat(await r.json())
+      setError('')
+    } catch {
+      if (!signal?.aborted) setError('Conversation unavailable. Reload to try again.')
+    }
+  }
   useEffect(() => {
-    if (turns.length) bottom.current?.scrollIntoView({ block: 'nearest' })
-  }, [turns])
-  const stopped = turns.some((t) => /^stop$/i.test(t))
+    const ac = new AbortController()
+    void load(ac.signal)
+    return () => ac.abort()
+  }, [c.id])
+  useEffect(() => {
+    if (chat?.events.length) bottom.current?.scrollIntoView({ block: 'nearest' })
+  }, [chat])
+  const phase = chat?.phase ?? c.phase
+  const stopped = phase === 'stopped'
+  const confirming = phase === 'confirming'
+  const final = phase === 'scheduled' || phase === 'review'
+  async function send(text: string) {
+    if (!chat || !text.trim() || sending || stopped) return
+    setSending(true)
+    setError('')
+    try {
+      const r = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: c.id, text, version: chat.version }),
+      })
+      if (!r.ok) {
+        await load()
+        setDraft('')
+        setError(
+          r.status === 409
+            ? 'This chat changed. Review the latest message.'
+            : 'Result uncertain. Check the timeline before retrying.',
+        )
+        return
+      }
+      const next: Chat = await r.json()
+      setChat(next)
+      update(c.id, next.phase)
+      setDraft('')
+    } catch {
+      setError('Connection lost. Reload to check the latest status.')
+    } finally {
+      setSending(false)
+    }
+  }
+  const options = chat?.available ?? []
   return (
     <section
       className={'detail ' + (details ? 'show-info' : '')}
@@ -265,51 +344,120 @@ function Detail({ c, back }: { c: Conversation; back: () => void }) {
           </button>
           <span className="lang">
             <Globe2 size={15} />
-            {langName(c)}
+            {chat?.locale ? languages[chat.locale] : langName(c)}
           </span>
         </div>
         <div className="messages" aria-live="polite">
-          <div className="day">Conversation preview</div>
-          <div className="bubble">
-            <strong>
-              Dellivery <BadgeCheck size={15} fill="#197963" color="white" />
-            </strong>
-            <p lang={c.language || 'en'}>{c.opening}</p>
-          </div>
-          {turns.map((t, i) => (
-            <div className="bubble outgoing" key={i}>
-              <p>{t}</p>
+          <div className="day">TMS sandbox · {labels[phase]}</div>
+          {chat && !stopped && c.opening && (
+            <div className="bubble">
+              <strong>
+                Dellivery <BadgeCheck size={15} fill="#197963" color="white" />
+              </strong>
+              <p lang={c.language || 'en'}>{c.opening}</p>
             </div>
-          ))}
+          )}
+          {chat?.events
+            .filter((e) => ['inbound', 'reply'].includes(e.kind))
+            .map((e) => (
+              <div key={e.seq} className={'bubble ' + (e.actor === 'customer' ? 'outgoing' : '')}>
+                <strong>{e.actor === 'customer' ? 'Customer' : 'Dellivery'}</strong>
+                <p>{e.detail}</p>
+                <time>{format(e.at)}</time>
+              </div>
+            ))}
+          {sending && (
+            <div className="bubble working">
+              <RefreshCw className="spin" size={14} /> Checking request…
+            </div>
+          )}
+          {!chat && !error && <div className="day">Loading conversation…</div>}
           <div ref={bottom} />
         </div>
         <div className="compose">
-          <div className="hint">
-            {stopped
-              ? 'Preview stopped. No messages will be sent.'
-              : 'Preview only. Replies stay in this tab and clear when you switch shipments.'}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (draft.trim() && !stopped) {
-                setTurns([...turns, draft.trim()])
-                setDraft('')
-              }
-            }}
-          >
-            <input
-              disabled={stopped}
-              value={draft}
-              maxLength={500}
-              onChange={(e) => setDraft(e.target.value)}
-              aria-label="Customer reply"
-              placeholder="Type a customer reply…"
-            />
-            <button disabled={!draft.trim() || stopped} aria-label="Preview reply">
-              <SendHorizontal size={18} />
-            </button>
-          </form>
+          {error && (
+            <div role="alert">
+              {error} <button onClick={() => void load()}>Reload</button>
+            </div>
+          )}
+          {stopped ? (
+            <div className="outcome">
+              <Check size={16} />
+              Contact stopped
+            </div>
+          ) : final ? (
+            <div className="outcome">
+              <Check size={16} />
+              {labels[phase]}
+              <button disabled={sending} onClick={() => void send('STOP')}>
+                Opt out
+              </button>
+            </div>
+          ) : (
+            <>
+              {chat && (
+                <div className="quick">
+                  {confirming ? (
+                    <>
+                      <button
+                        disabled={sending}
+                        className="primary"
+                        onClick={() => void send('Yes, correct')}
+                      >
+                        <Check size={15} />
+                        Confirm slot
+                      </button>
+                      <button disabled={sending} onClick={() => void send('Change')}>
+                        Change slot
+                      </button>
+                    </>
+                  ) : phase === 'writing' ? (
+                    <button disabled={sending} onClick={() => void send('Check status')}>
+                      Check booking
+                    </button>
+                  ) : chat.proposal.date ? (
+                    ['morning', 'afternoon', 'evening'].map((slot) => (
+                      <button disabled={sending} key={slot} onClick={() => void send(slot)}>
+                        {slot}
+                      </button>
+                    ))
+                  ) : (
+                    options.map((d) => (
+                      <button key={d} disabled={sending} onClick={() => void send(d)}>
+                        {new Date(d).toLocaleDateString('en-IN', {
+                          timeZone: 'Asia/Kolkata',
+                          weekday: 'short',
+                          day: 'numeric',
+                          month: 'short',
+                        })}
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+              <div className="hint">
+                Sandbox rescheduling · Use fictional details. Send STOP to opt out.
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void send(draft)
+                }}
+              >
+                <input
+                  disabled={!chat || sending}
+                  value={draft}
+                  maxLength={500}
+                  onChange={(e) => setDraft(e.target.value)}
+                  aria-label="Customer reply"
+                  placeholder="Type a customer reply…"
+                />
+                <button disabled={!chat || !draft.trim() || sending} aria-label="Send reply">
+                  <SendHorizontal size={18} />
+                </button>
+              </form>
+            </>
+          )}
         </div>
       </div>
       <aside className="details" aria-label="Shipment details">
@@ -355,20 +503,33 @@ function Detail({ c, back }: { c: Conversation; back: () => void }) {
         </dl>
         <div className="activity">
           <h3>Delivery activity</h3>
+          {chat?.events
+            .slice()
+            .reverse()
+            .map((e) => (
+              <div key={e.seq} className={'event ' + e.kind} title={'Reference ' + e.ref}>
+                {e.kind === 'verified' ? <Check size={16} /> : <Clock3 size={16} />}
+                <strong>{e.kind.replaceAll('_', ' ')}</strong>
+                <small>{e.detail}</small>
+                <small className="stamp">
+                  {format(e.at, true)} · {e.actor}
+                </small>
+              </div>
+            ))}
           <div className="event">
-            <CircleAlert size={16} />
-            <strong>Attempt {c.attempt_no} failed</strong>
-            <small>{format(c.attempted_at, true)} IST</small>
+            <MessageCircle size={16} />
+            <strong>Opener prepared</strong>
+            {chat && <small>{format(chat.preparedAt, true)} IST · Agent</small>}
           </div>
           <div className="event">
             <Box size={16} />
             <strong>Report imported</strong>
-            <small>From TMS sandbox</small>
+            {chat && <small>{format(chat.importedAt, true)} IST · TMS sandbox</small>}
           </div>
           <div className="event">
-            <MessageCircle size={16} />
-            <strong>Opener prepared</strong>
-            <small>Awaiting customer preview</small>
+            <CircleAlert size={16} />
+            <strong>Attempt {c.attempt_no} failed</strong>
+            <small>{format(c.attempted_at, true)} IST · Courier</small>
           </div>
         </div>
       </aside>
@@ -444,8 +605,17 @@ function App() {
           <Queue all={data.items} selected={current?.id} choose={choose} />
           {current ? (
             <Detail
-              key={current.id}
+              key={current.id + (data.lastSync ?? '')}
               c={current}
+              update={(id, phase) =>
+                setData(
+                  (d) =>
+                    d && {
+                      ...d,
+                      items: d.items.map((item) => (item.id === id ? { ...item, phase } : item)),
+                    },
+                )
+              }
               back={() => {
                 setMobile(false)
                 history.replaceState(null, '', location.pathname)

@@ -49,6 +49,7 @@ try {
       'id',
       'language',
       'opening',
+      'phase',
       'reason',
     ])
   }
@@ -63,7 +64,10 @@ try {
     )
   }
   await snapshot('inbox')
-  const target = await reports.nth(1).locator('.awb').innerText()
+  const target = items.find(
+    (i) =>
+      i.phase === 'collecting' && i.reason === 'FUTURE_DELIVERY_REQUESTED' && i.language === 'en',
+  ).awb
   const search = page.getByLabel('Search by AWB or brand')
   await search.fill(target)
   assert.equal(await reports.count(), 1)
@@ -73,13 +77,28 @@ try {
   const firstText = await page.locator('.bubble p').first().innerText()
   assert(firstText.length > 15)
   assert.equal(firstText, items.find((x) => x.awb === target).opening)
-  await page.getByLabel('Customer reply', { exact: true }).fill('Tomorrow afternoon?')
-  await page.getByLabel('Preview reply', { exact: true }).click()
-  assert.equal(await page.locator('.outgoing').count(), 1)
+  const dateButton = page.locator('.quick button').last()
+  await dateButton.click()
+  await page.getByRole('button', { name: 'afternoon', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirm slot' }).waitFor()
+  await snapshot('proposal')
+  await page.getByRole('button', { name: 'Change slot' }).click()
+  await page.getByRole('button', { name: 'Change slot' }).waitFor({ state: 'hidden' })
+  await page.locator('.quick button').last().click()
+  await page.getByRole('button', { name: 'evening', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirm slot' }).waitFor()
+  assert((await page.locator('.bubble p').last().innerText()).includes('evening'))
+  const outgoingCount = await page.locator('.outgoing').count()
   await page.reload()
   await page.locator('.chathead').waitFor()
   assert((await page.locator('.chathead').innerText()).includes(target))
-  assert.equal(await page.locator('.outgoing').count(), 0)
+  await page.getByRole('button', { name: 'Confirm slot' }).waitFor()
+  assert.equal(await page.locator('.outgoing').count(), outgoingCount)
+  await page.getByRole('button', { name: 'Confirm slot' }).click()
+  await page.locator('.outcome').waitFor({ timeout: 120000 })
+  assert((await page.locator('.outcome').innerText()).includes('Re-attempt scheduled'))
+  assert.equal(await page.locator('.event.verified').count(), 1)
+  await snapshot('scheduled')
   await page.setViewportSize({ width: 390, height: 844 })
   await snapshot('mobile-chat')
   await page.getByLabel('Back to inbox').click()
@@ -96,7 +115,7 @@ try {
   assert.equal(await page.locator('.chat').count(), 0)
   assert.deepEqual(errors, [])
   console.log(
-    'Passed desktop and mobile inbox, lookup, preview isolation, deep link, filtering and paging',
+    'Passed desktop/mobile inbox, AWB, edit, persistence, verified booking, deep links and filtering',
   )
 } finally {
   await browser.close()

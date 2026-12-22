@@ -12,12 +12,13 @@ export async function savePage(c: PoolClient, tenant: string, feed: Feed, events
   await c.query(
     `WITH batch AS (
       SELECT * FROM jsonb_to_recordset($2::jsonb) AS b(ndr_id text, awb text, brand text,
-        reason text, attempt_no int, attempted_at timestamptz, language text, opening text)
+        reason text, attempt_no int, attempted_at timestamptz, language text, opening text, contact_tag text)
     ), saved AS (
-      INSERT INTO ndr(tenant,ndr_id,awb,brand,reason,attempt_no,attempted_at,language,status)
-        SELECT $1,ndr_id,awb,brand,reason,attempt_no,attempted_at,language,$3 FROM batch
+      INSERT INTO ndr(tenant,ndr_id,awb,brand,reason,attempt_no,attempted_at,language,status,contact_tag)
+        SELECT $1,ndr_id,awb,brand,reason,attempt_no,attempted_at,language,$3,contact_tag FROM batch
       ON CONFLICT (tenant,ndr_id) DO UPDATE SET status=excluded.status,
-        language=excluded.language, reason=excluded.reason, brand=excluded.brand
+        language=excluded.language, reason=excluded.reason, brand=excluded.brand,
+        contact_tag=coalesce(excluded.contact_tag,ndr.contact_tag)
       RETURNING tenant,ndr_id,status
     )
     INSERT INTO conversation(tenant,ndr_id,opening)
@@ -79,9 +80,13 @@ export async function sync(db: Pool, tenant: string, client: Reader) {
 
 export async function inbox(db: Pool, tenant: string) {
   const { rows } = await db.query(
-    `SELECT id,awb,brand,reason,attempt_no,attempted_at,language,opening
-    FROM ndr JOIN conversation USING(tenant,ndr_id)
-    WHERE tenant=$1 AND status='open' ORDER BY attempted_at DESC,awb`,
+    `SELECT id,awb,brand,reason,attempt_no,attempted_at,language,
+      CASE WHEN s.contact_tag IS NOT NULL THEN '' ELSE opening END AS opening,
+      CASE WHEN s.contact_tag IS NOT NULL THEN 'stopped' ELSE phase END AS phase
+    FROM ndr n JOIN conversation USING(tenant,ndr_id)
+    LEFT JOIN suppression s ON s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb)
+    WHERE n.tenant=$1 AND (status='open' OR phase IN ('scheduled','review','writing','stopped'))
+    ORDER BY CASE WHEN s.contact_tag IS NULL AND phase IN ('collecting','confirming','writing') THEN 0 ELSE 1 END, attempted_at DESC,awb`,
     [tenant],
   )
   const cursor = await db.query('SELECT last_complete FROM sync_cursor WHERE tenant=$1', [tenant])

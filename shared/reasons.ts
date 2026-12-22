@@ -22,6 +22,7 @@ export type Conversation = {
   attempted_at: string
   language: string | null
   opening: string
+  phase: string
 }
 export type Inbox = {
   lastSync: string | null

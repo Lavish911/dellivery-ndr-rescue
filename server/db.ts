@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { Pool, type PoolClient } from 'pg'
 
+export const fingerprint = (key: string) => createHash('sha256').update(key).digest('hex')
 export function config(dedicated = false) {
   const key = process.env.TMS_API_KEY?.trim()
   const connectionString =
     (dedicated && process.env.DATABASE_URL_UNPOOLED) || process.env.DATABASE_URL
   if (!key || !connectionString) throw Error('Set TMS_API_KEY and DATABASE_URL')
-  const tenant = createHash('sha256').update(key).digest('hex')
+  const tenant = fingerprint(key)
   const db = new Pool({
     connectionString: connectionString.replace('sslmode=require', 'sslmode=verify-full'),
     max: 6,

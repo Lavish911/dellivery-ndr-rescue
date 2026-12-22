@@ -1,4 +1,4 @@
-name: Day 1 checks
+name: NDR Rescue checks
 on: [push, pull_request]
 permissions:
   contents: read

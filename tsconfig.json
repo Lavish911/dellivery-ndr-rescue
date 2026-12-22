@@ -25,6 +25,7 @@
   },
   "include": [
     "server",
+    "api",
     "src",
     "tests",
     "shared"

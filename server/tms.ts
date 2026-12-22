@@ -2,38 +2,50 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { transaction } from './db.ts'
+import { createHmac } from 'node:crypto'
 
-const base = 'https://d2fx6o52qv8n2b.cloudfront.net/v1/'
+export const base = 'https://d2fx6o52qv8n2b.cloudfront.net/v1/'
 export type Feed = 'open' | 'closed'
-const event = z
-  .object({
-    ndr_id: z.string().min(1),
-    awb: z.string().min(1),
-    brand: z.string(),
-    reason_code: z.string(),
-    attempt_no: z.number().int(),
-    attempted_at: z.iso.datetime({ offset: true }),
-    customer: z.object({ preferred_language: z.string().nullish() }),
-    status: z.enum(['open', 'closed']).optional(),
+const event = (key: string) =>
+  z
+    .object({
+      ndr_id: z.string().min(1),
+      awb: z.string().min(1),
+      brand: z.string(),
+      reason_code: z.string(),
+      attempt_no: z.number().int(),
+      attempted_at: z.iso.datetime({ offset: true }),
+      customer: z.object({
+        preferred_language: z.string().nullish(),
+        phone: z.union([z.string(), z.number()]).nullish(),
+      }),
+      status: z.enum(['open', 'closed']).optional(),
+    })
+    .transform((x) => ({
+      ndr_id: x.ndr_id,
+      awb: x.awb,
+      brand: x.brand,
+      reason: x.reason_code,
+      attempt_no: x.attempt_no,
+      attempted_at: x.attempted_at,
+      language: x.customer.preferred_language ?? null,
+      contact_tag: x.customer.phone
+        ? createHmac('sha256', key)
+            .update(String(x.customer.phone).replace(/\D/g, '').slice(-10) || x.awb)
+            .digest('hex')
+        : null,
+      status: x.status,
+    }))
+const pageSchema = (key: string) =>
+  z.object({
+    page: z.number().int().positive(),
+    next_page: z.number().int().positive().nullable(),
+    data: z.array(event(key)),
+    total: z.number().int().nonnegative(),
   })
-  .transform((x) => ({
-    ndr_id: x.ndr_id,
-    awb: x.awb,
-    brand: x.brand,
-    reason: x.reason_code,
-    attempt_no: x.attempt_no,
-    attempted_at: x.attempted_at,
-    language: x.customer.preferred_language ?? null,
-    status: x.status,
-  }))
-const pageSchema = z.object({
-  page: z.number().int().positive(),
-  next_page: z.number().int().positive().nullable(),
-  data: z.array(event),
-  total: z.number().int().nonnegative(),
-})
-export type Report = z.output<typeof event>
-export type Page = z.output<typeof pageSchema>
+type Projected = z.output<ReturnType<typeof event>>
+export type Report = Omit<Projected, 'contact_tag'> & { contact_tag?: string | null }
+export type Page = Omit<z.output<ReturnType<typeof pageSchema>>, 'data'> & { data: Report[] }
 export class TmsError extends Error {}
 
 export interface Budget {
@@ -86,7 +98,7 @@ export function budget(db: Pool, tenant: string): Budget {
   }
 }
 
-function retryAfter(value: string | null) {
+export function retryAfter(value: string | null) {
   if (!value) return 61000
   const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
   return Number.isFinite(ms) ? Math.max(ms, 100) : 61000
@@ -94,6 +106,7 @@ function retryAfter(value: string | null) {
 
 export function tms(key: string, limit: Budget, request = fetch, delay = sleep) {
   let retries = 0
+  const schema = pageSchema(key)
   async function read(query: URLSearchParams, background: boolean): Promise<Page> {
     for (let attempt = 0; ; attempt++) {
       await limit.take(background)
@@ -105,7 +118,7 @@ export function tms(key: string, limit: Budget, request = fetch, delay = sleep) 
       if (response?.ok) {
         const data = await response.json().catch(() => undefined)
         if (data !== undefined) {
-          const result = pageSchema.safeParse(data)
+          const result = schema.safeParse(data)
           if (!result.success) throw new TmsError('Unexpected feed schema')
           return result.data
         }

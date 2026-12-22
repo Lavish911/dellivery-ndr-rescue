@@ -2,30 +2,40 @@
 
 [Open the delivery inbox](https://dellivery-ndr-rescue-six.vercel.app) · [Pilot discovery](docs/discovery.md) · [Architecture](ARCHITECTURE.md) · [CI](https://github.com/Lavish911/dellivery-ndr-rescue/actions)
 
-**Day 1 · India AI Open · Forward Deployed Engineer, Build**
+**Day 2 · India AI Open · Forward Deployed Engineer, Build**
 
-A desk operator can search a failed cash-on-delivery shipment by air waybill (AWB), review why the attempt failed and preview the first customer message. The inbox reads a dedicated sandbox tenant through PostgreSQL. It uses synthetic shipments only.
+The desk can search failed cash-on-delivery shipments by air waybill (AWB), inspect a masked timeline and reschedule delivery through a WhatsApp-style chat. This public app uses synthetic sandbox shipments. No login is required. Only enter fictional data.
 
-## Try the demo
+## Try one reschedule
 
-1. Open the [live app](https://dellivery-ndr-rescue-six.vercel.app) in a private window. No login is required for this read-only sandbox.
-2. Select a report. Compare the AWB, failure reason, language and attempted time with the shipment panel. On mobile, use the information button.
-3. Copy the AWB into search, or filter by language and reason. The fragment in the address bar links to one conversation.
-4. Type a **fictional** reply. The preview clears on reload or when you switch shipments. It never reaches the server, a courier or a customer.
+1. [Open the delivery inbox](https://dellivery-ndr-rescue-six.vercel.app). Filter by **Future delivery** and select an open report. On mobile, use the information button to see shipment details.
+2. Send **Tomorrow afternoon**, then **Actually evening instead**. If tomorrow is Sunday, use one of the offered dates. Check the revised date and slot.
+3. Reload the page. The proposal should still be visible. Select **Confirm slot** only if you want to change the sandbox shipment. Look for **Verified** in the activity history.
+4. On a different open case, **STOP** suppresses contact for that customer across the sandbox tenant. There is one immediate receipt. Subsequent turns return no replies.
 
-The timestamp is the last completed TMS scan. Refresh reloads the saved inbox. A missing language preference prompts the customer to choose a language.
+Public demo changes persist and affect other demo users. The displayed timestamp is the last complete feed scan. Refresh reads the database. The demo key is separate from keys supplied by evaluators.
 
 ## Feature status
 
-| Area | Available now | Upcoming |
-| --- | --- | --- |
-| M1 | Two-page discovery note and pilot targets | Confirm open policy questions with ops |
-| M2, M4 | Paginated open and closed feeds, AWB lookup, retries, rate limiting, resumable import, stable conversation IDs | Confirmed mutations, idempotency keys, lost-response reconciliation and full event history |
-| M3, M6 | Reason-specific openers, English, Hindi, Tamil, Hinglish, minimized data and local-only preview | Multi-turn agent, confirmation, durable STOP, reminder, model redaction and handoff |
-| M5 | Responsive queue, search, filters, pagination, chat and shipment details | Takeover, live updates, role controls and outcome metrics |
-| Evaluation | Transport, storage and browser checks | Both exact evaluator hooks, 300-case replay, cost reporting and brand policies |
+| Area | Available | Remaining |
+|---|---|---|
+| M1 | [Discovery](docs/discovery.md), checked at two A4 pages | Validate pilot assumptions with operations |
+| M2, M4 | Open/closed import, AWB lookup, per-key limits, confirmation, durable writes and recovery for re-attempt and opt-out, event history | Other TMS outcomes |
+| M3 | Five openers, multilingual slot negotiation, date constraints, corrections and confirmation | Address, prepaid, RTO, abuse, reminders and human handoff |
+| M5 | Searchable responsive queue, filters, persistent chat and masked activity | Takeover, live updates and metrics |
+| M6 | Tenant separation, local opt-out, protected keys, minimized text, no compensation promises | Safety review for later flows and providers |
+| Evaluation | Both exact hooks, transport and regression tests, live crash test | Full 300-case harness, cost and brand settings |
 
-The browser shows prepared messages. A preview is never counted as customer contact or a rescue. No real customer data should be used with this public demo.
+## Evaluation interface
+
+Set `ENABLE_EVAL=true` and configure `NDR_DATA_KEY` on the server. Disabled hooks return HTTP 404. The start route loads the caller's AWB directly from the TMS. Pass the returned opaque ID in the second route. Each turn waits for the requested action or an explicit failure or review decision.
+
+| POST path | JSON input | JSON output |
+|---|---|---|
+| `/api/eval/conversations` | `{"awb":"<awb>","tms_api_key":"<sandbox key>"}` | `{"conversation_id":"<id>","messages":[{"text":"<opener>"}]}` |
+| `/api/eval/conversations/{id}/messages` | `{"text":"Tomorrow evening"}` | `{"messages":[{"text":"<reply>"}]}` |
+
+The session expires after 24 hours. Treat the conversation ID as a bearer capability. Keep it and the sandbox key out of screenshots and logs. The app stores a normalized summary of customer input. Its rules and local classifier need no external model account.
 
 ## Run locally
 
@@ -38,7 +48,7 @@ createdb ndr_rescue_test
 npm run tenant
 ~~~
 
-The last command creates one private sandbox tenant and writes only its key into a new ignored `.env`. It refuses to overwrite an existing file. If you already have a key, start from [the environment template](.env.example) instead. Set `DATABASE_URL` and a separate `TEST_DATABASE_URL` in `.env` to match your PostgreSQL credentials. A direct URL is required for the importer. If the main connection is transaction-pooled, supply `DATABASE_URL_UNPOOLED` too.
+The last command creates one private sandbox tenant and writes only its key into a new ignored `.env`. It refuses to overwrite an existing file. If you already have a key, start from [the environment template](.env.example) instead. Set `DATABASE_URL` and a separate `TEST_DATABASE_URL` in `.env` to match your PostgreSQL credentials. For evaluation, set `ENABLE_EVAL=true` and give `NDR_DATA_KEY` a private random 32-byte key encoded as 64 hexadecimal digits. Keep it stable across restarts. The demo UI works with evaluation disabled. A direct URL is required for the importer. If the main connection is transaction-pooled, supply `DATABASE_URL_UNPOOLED` too.
 
 ~~~sh
 npm run migrate
@@ -59,23 +69,26 @@ npm run lookup -- AWB_FROM_YOUR_TENANT
 
 ~~~sh
 npm run check
-node scripts/browser-check.mjs
+node scripts/browser-check.mjs http://127.0.0.1:3000
+node --env-file=.env scripts/crash-check.ts
+node --env-file=.env scripts/sandbox-check.ts http://127.0.0.1:3000
 ~~~
 
-The browser check needs the running app, a full seeded tenant and local Chrome. Set `CHROME_PATH` if Chrome is installed elsewhere. Pass a deployed base URL as the script's first argument to test that release. Screenshots and an A4 proof of the discovery note are written to ignored `test-results/`. The script checks the two-page limit.
+The first command uses mocked upstream responses and a dedicated test database. CI supplies PostgreSQL. Database tests skip if `TEST_DATABASE_URL` is absent.
 
-Without `TEST_DATABASE_URL`, four database tests skip. CI runs all ten checks using a temporary PostgreSQL service, with simulated upstream responses and no live credentials. See [verification notes](docs/verification.md).
+**The last three commands change sandbox shipments.** Use fresh isolated test tenants. Sandbox-created fixtures can share a contact, so a STOP test affects later fixtures in that tenant. Run STOP last. The browser check requires Chrome, a running app and a seeded queue. Set `CHROME_PATH` if needed. The crash check terminates its own child process on a committed response and restarts the worker. The HTTP check needs the two eval settings above. See [verification notes](docs/verification.md).
 
-## Deployment
+## Deployment and recovery
 
-The public Vite app and two GET handlers run on Vercel. Neon stores the imported projection. Set `DATABASE_URL` and `TMS_API_KEY` as server-side variables in the target project. Run migrations and a sync against that same database and tenant from a trusted shell using a direct connection. Deploy the repository root using the Vite preset. Check [health](https://dellivery-ndr-rescue-six.vercel.app/api/health) and [the inbox](https://dellivery-ndr-rescue-six.vercel.app) without authentication.
+The Vite frontend and Node handlers run on Vercel. Neon hosts PostgreSQL. Configure `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `TMS_API_KEY`, `NDR_DATA_KEY` and `ENABLE_EVAL` server-side. Migrate the database and sync the correct tenant before deploying. Never prefix secrets with `VITE_`. Confirm [health](https://dellivery-ndr-rescue-six.vercel.app/api/health) and use the exact hooks above with a separate key.
 
-The production preview reads the last successful import. A long-running poller is available in the Node process. The Vercel preview does not run a resident worker. Never share a sandbox key across independent rate-limit databases or prefix a secret with `VITE_`.
+Vercel handles a write during its incoming request. The Node process resumes pending operations on startup. A repeated turn can resume an interrupted operation. Run `npm run recover` with the matching database and secrets to sweep pending jobs on a serverless deployment. Review uncertain results against the courier timeline before intervention. A resident polling or recovery process is not enabled on Vercel.
 
 ## AI usage log
 
 | Date | Assistance | Verification |
-| --- | --- | --- |
-| 21 Dec 2026 | OpenAI Codex reviewed the supplied brief and pilot data, drafted discovery and design notes, wrote the ingestion, UI and tests, and configured deployment. | Automated tests, actual sandbox scans, database counts, public HTTP checks and browser checks. The first deployment exposed an import-path error that was fixed and retested. |
+|---|---|---|
+| 21 Dec 2026 | OpenAI Codex reviewed the pilot pack and helped implement ingestion, discovery, UI, tests and deployment. | Sandbox imports, replay counts, browser and HTTP checks. |
+| 21–22 Dec 2026 | Codex implemented conversation state, local intent classification, guarded TMS actions, evaluation handlers, timeline and tests. | Synthetic and real sandbox runs, concurrent turns, opt-out, crash after commit, and browser tests. |
 
-The Day 1 runtime uses deterministic templates and makes no external model calls.
+The local Naive Bayes classifier chooses whether an ambiguous message merits a scheduling question. It has no authority to confirm, create a booking or call the TMS. No customer text is sent to a third-party model.

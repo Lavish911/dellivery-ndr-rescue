@@ -1,47 +1,59 @@
 # Architecture
 
-## Day 1 data flow
+## A confirmed delivery change
 
 ~~~mermaid
-flowchart LR
-  A[TMS sandbox] -->|NDR pages or exact AWB| B[TypeScript reader]
-  B -->|Validated fields| C[Import transaction]
-  C --> D[(PostgreSQL)]
-  D -->|Open reports and prepared messages| E[Read API]
-  E --> F[React delivery inbox]
-  F --> G[Browser-only chat preview]
-  B <-->|Reserve request slot| D
+flowchart TD
+  T[TMS sandbox] -->|Pages or AWB| I[Importer]
+  I --> D[(PostgreSQL)]
+  U[React inbox and chat] --> C[Chat API]
+  E[Evaluation hooks] --> A[Conversation service]
+  C --> A
+  A -->|Validate and confirm| J[Write job and event journal]
+  J --> D
+  A -->|Run pending job| W[Write worker]
+  R[Recovery command] --> W
+  W <-->|Check, write, reconcile| T
+  W -->|Attempts and result| D
+  D -->|Queue and timeline| U
 ~~~
 
-The CLI and optional Node polling loop use the same importer. Vercel serves the UI and read handlers from a dedicated demo tenant. Local Express exposes the same handlers. The browser receives neither the TMS key nor any direct TMS access.
+Local Express and Vercel use the same TypeScript handlers. The browser can access the synthetic demo tenant. The two evaluation routes accept an independent sandbox key at startup and use an expiring conversation handle on subsequent turns. Both channels call the same decision logic and wait for any requested write before replying.
 
-### Data model
+## Stored data
 
-| Table | Identity | Purpose |
-| --- | --- | --- |
-| `ndr` | Tenant and NDR ID | Shipment AWB, brand, reason, attempt number and time, language, status, import time. AWB is indexed for lookup. |
-| `conversation` | UUID, unique tenant and NDR ID | One opening message per report. It references the NDR, so later attempts on a shipment can remain separate. |
-| `sync_cursor` | Tenant | Next open or closed page and most recent completed scan. |
-| `request_slot` | Tenant and reservation time, indexed | Shared rolling budget for background and foreground calls, including retries. |
-| `pause_until` | Tenant | Shared cooldown when the TMS returns 429. |
+| Table | Identity | Contents |
+|---|---|---|
+| `ndr` | Tenant and NDR ID | AWB, brand, failure, attempt, time, language, status, import time and a contact tag |
+| `conversation` | UUID with unique tenant and NDR ID | Opening, locale, owner, phase, typed proposal and version |
+| `chat_event` | Sequence number per database | Chat ID, trace ID, time, actor, event type and safe detail |
+| `write_job` | UUID with unique chat, proposal version and action | Immutable request payload, attempt count and pending, verified, blocked or review status |
+| `suppression` | Tenant and contact tag | Time of opt-out |
+| `eval_session` | UUID handle, one per chat | Encrypted sandbox key and 24-hour expiry |
+| `sync_cursor` | Tenant | Feed, next page and last successful full scan |
+| `request_slot`, `pause_until` | Tenant and reservation time, tenant | Shared quota and cooldown |
 
-The server derives a tenant fingerprint from the key. The schema discards names, phones, addresses, courier remarks and item details before persistence. Demo AWBs remain visible for desk search. The application does not log request bodies or raw upstream errors. The browser holds preview replies in memory only.
+A new NDR on an existing AWB can have its own conversation. The public inbox exposes synthetic AWBs for desk search. Evaluation handles are separate from the inbox IDs. The application derives a tenant fingerprint from each key and a keyed tag from the contact number. When a contact is missing, suppression falls back to the AWB. Names, addresses, phone numbers, item descriptions and courier remarks are excluded from the stored NDR. The journal keeps normalized inbound summaries and approved replies. Raw messages and upstream error bodies stay out of application logs.
 
-### Failure handling
+Evaluation keys are encrypted with AES-256-GCM using a random nonce and tenant and chat IDs as authenticated data. The server rejects expired handles and clears expired rows when opening a session. Keep `NDR_DATA_KEY` stable across deployments. The public pilot is for synthetic data only. A real operations desk needs staff authentication, authorization and a retention policy.
 
-1. Acquire a tenant-specific PostgreSQL session lock on a dedicated connection. A concurrent scan fails fast. Use the unpooled connection for session locks.
-2. Start at the saved page. Reserve quota in a short transaction under a separate transaction lock. A conservative 61-second window permits 30 requests per key, at most 20 of them background requests. Sleep outside the quota transaction.
-3. Read up to 50 reports. Honor `Retry-After` and retry timeouts, 5xx and lost responses up to four times with exponential backoff and jitter. Reject permanent errors, invalid responses and pagination loops.
-4. Commit the sanitized batch, conversation inserts and next cursor together. A uniqueness constraint prevents duplicate conversations. Move to the closed feed after the last open page. Mark the scan complete only when both feeds finish.
-5. A subsequent scan starts from page one. This catches page shifts and closed reports. A closed report disappears from the open queue. A stale link never silently opens another shipment.
+## Intake and request budget
 
-### Trade-offs
+The importer takes an unpooled PostgreSQL session lock per tenant. It resumes at the saved page and follows up to 50 rows per page through the open and closed feeds. A transaction saves the sanitized rows, one conversation per report and the next cursor. A fresh scan starts at page one to pick up moved rows or external closures.
 
-- **Polling** handles missed notifications without depending on webhook reliability. It trades freshness for predictable requests. A paused scan keeps the previous imported rows available.
-- **PostgreSQL** coordinates the importer without an extra queue service. For the 2,000-row pilot, one reduced response supports instant local filtering. Move the filters and pagination server-side before broad rollout.
-- **Explicit preview state** keeps experimental replies out of the transport system. A production desk will need authentication, tenant access checks and restricted message retention before real customer records can be used.
-- **Separate hosted read and import paths** let the demo stay available on serverless hosting. The deployed demo is preloaded. Enable a persistent poller before claiming continuous 30-minute outreach.
+Reads, retries and writes reserve slots in short transactions under a tenant lock. Each rolling 61-second window allows 30 calls, at most 20 for import traffic. All workers observe the same cooldown after a 429. The importer retries transient failures with exponential backoff and jitter, capped at five attempts. It rejects permanent errors, malformed pages and pagination loops.
 
-## Next boundary
+## Consent and recovery
 
-Day 2 will route the chat and the two evaluator endpoints through a shared orchestrator. It will serialize turns, version proposals, verify explicit consent and persist each write with one stable idempotency key. On an uncertain result, inspect the shipment timeline before retrying the same action. Model calls and outbound contact remain disabled until privacy and opt-out checks are in place.
+1. Acquire session locks for the tenant's contact and AWB in that order. A dedicated unpooled connection holds them across the turn. Database transactions end before network calls.
+2. STOP takes precedence. Persist suppression, invalidate proposals for that contact, queue the TMS opt-out and give one acknowledgement. Suppression remains active even if the TMS is unavailable.
+3. Parse a date and time window under India time. Missing details prompt a question. The local Naive Bayes model can ask for scheduling details. Application code alone validates the proposal and decides if a confirmation is explicit. An edit replaces the version and requires confirmation again. The browser submits its displayed version.
+4. Commit the confirmation, a durable job and its event together. The job UUID is the `Idempotency-Key`. The payload includes a short job reference in the shipment note. A unique constraint prevents a second job for the same version and action.
+5. Read the current shipment before each dispatch. Check local consent, ownership, version and eligibility again. Record the attempt before making the POST. Verify the returned AWB, status, date and slot before reporting success.
+6. After a timeout, ambiguous response or restart, read the shipment again. Recovery requires the matching date, slot and job reference on the TMS timeline. For opt-outs, check the TMS flag. A retry uses the original key and payload. Conflicts, permanent errors and exhausted retries pause the case for review. The journal distinguishes dispatch, retry, recovery and verification.
+
+## Operating trade-offs
+
+- PostgreSQL provides durable work and cross-instance locks without an extra queue service. Long TMS delays can occupy a dedicated connection. Monitor pool pressure and the oldest pending job as volume grows.
+- Vercel runs the worker inline. A repeated turn can resume a pending job. The Node server also recovers at startup. `npm run recover` sweeps up to 50 pending conversations with usable credentials. Vercel has no resident sweeper or poller. Run a persistent worker before promising continuous outreach or autonomous recovery.
+- The preloaded demo reads one reduced queue for client-side filtering. Move pagination and filters to the server for a larger rollout. The current chat handles scheduling and STOP. Other outcomes, reminders and staff takeover are subsequent milestones.
