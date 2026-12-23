@@ -13,15 +13,14 @@ main {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
   text-align: left;
-  border: 1px solid #dde5e1;
-  box-shadow: 0 2px 5px #224e4107;
-  background: #fff;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
   border-radius: 16px;
-  padding: 15px 4px;
+  padding: 16px 4px;
   gap: 0;
 }
 .metrics:hover {
-  border-color: #90b6ab;
+  border-color: var(--green-line);
 }
 .metric {
   display: grid;
@@ -41,18 +40,19 @@ main {
 }
 .metric span {
   grid-column: span 2;
-  color: #536963;
+  color: var(--ink-2);
   font-size: 12px;
-  font-weight: 540;
+  font-weight: 550;
 }
 .metric svg {
-  color: var(--green);
+  color: #7e938d;
 }
 .metric b {
-  font-size: 22px;
-  font-weight: 640;
-  letter-spacing: -0.7px;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.5px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .metric small {
   grid-column: auto;
@@ -66,38 +66,63 @@ main {
   color: var(--green);
 }
 .report-modal {
-  width: min(660px, 94vw);
+  width: min(680px, 94vw);
   border: 0;
-  border-radius: 18px;
+  border-radius: 16px;
   color: inherit;
-  padding: 25px;
+  padding: 26px 28px;
   max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 12px 40px #0a221d30;
 }
 .report-modal::backdrop {
   background: #0a221d6b;
+}
+.report-modal .row {
+  position: sticky;
+  top: -26px;
+  margin: -26px -28px 0;
+  padding: 22px 28px 14px;
+  background: var(--surface);
+}
+.report-modal h2 {
+  font-size: 17px;
 }
 .report-modal p {
   color: #536963;
   line-height: 1.65;
   font-size: 13px;
-  margin: 14px 0;
+  margin: 12px 0;
+}
+.report-modal h3 {
+  margin: 18px 0 9px;
+}
+.report-modal h3:first-of-type {
+  margin-top: 16px;
+}
+.figure-section + .figure-section {
+  margin-top: 6px;
 }
 .figures,
 .rates {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
+  gap: 8px;
 }
 .figures div {
-  background: #f1f6f4;
-  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
   border-radius: 8px;
 }
 .figures b {
   display: block;
-  margin-top: 4px;
-  font-size: 17px;
+  margin-top: 3px;
+  font-size: 16px;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
 }
 .rates {
   grid-template-columns: 1fr 1fr;
@@ -109,37 +134,33 @@ main {
   border-radius: 7px;
   padding: 8px;
   margin-top: 5px;
+  background: var(--surface);
 }
 .rates input:focus {
   border-color: var(--green);
 }
 .totals div {
   background: #dff2e9;
+  border-color: #b4e0cd;
   color: #175442;
 }
 .filters {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  max-height: 165px;
+  max-height: 190px;
   overflow: auto;
   gap: 6px;
 }
-.flag {
-  font-size: 10px;
-  color: #965913;
-  margin-left: 6px;
-  font-weight: 580;
-}
 .report.attention {
-  border-left: 3px solid #ba6530;
+  border-left: 3px solid #b4601f;
 }
 .report.manual {
   border-left: 3px solid #4377a8;
 }
 .deskbar {
-  background: #f8fbfa;
+  background: var(--surface-2);
   border-bottom: 1px solid var(--line);
-  padding: 8px 20px;
+  padding: 9px 20px;
   font-size: 12px;
   max-height: 32%;
   overflow: auto;
@@ -148,6 +169,7 @@ main {
 .deskbar.owned {
   background: #ecf4fc;
   color: #204d73;
+  border-bottom-color: #d4e2f0;
 }
 .deskbar small,
 .statuscard small {
@@ -156,14 +178,20 @@ main {
 }
 .ownerline strong {
   margin-right: auto;
+  font-weight: 600;
 }
 .deskbar button {
-  background: white;
-  padding: 7px 10px;
+  background: var(--surface);
+  padding: 6px 11px;
   border: 1px solid #b6d1cc;
   border-radius: 7px;
   color: #145b4a;
   font-weight: 580;
+  font-size: 12px;
+  height: 30px;
+}
+.deskbar button:hover:not(:disabled) {
+  background: var(--green-softer);
 }
 .deskbar .claim,
 .opbuttons button:first-child {
@@ -171,16 +199,26 @@ main {
   color: white;
   border-color: var(--green);
 }
+.deskbar .claim:hover:not(:disabled),
+.opbuttons button:first-child:hover:not(:disabled) {
+  background: var(--green-deep);
+  color: white;
+}
 .opbuttons {
   flex-wrap: wrap;
   gap: 5px;
 }
 .statuscard {
-  margin: 12px 0;
-  background: #f2f6f4;
+  margin: 14px 0;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   border-radius: 10px;
   font-size: 13px;
-  padding: 12px;
+  padding: 12px 14px;
+}
+.statuscard strong {
+  display: block;
+  margin-bottom: 4px;
 }
 .statuscard small:last-child {
   margin-bottom: 0;
@@ -272,6 +310,12 @@ main {
   }
   .report-modal {
     padding: 18px;
+    max-height: 94dvh;
+  }
+  .report-modal .row {
+    top: -18px;
+    margin: -18px -18px 0;
+    padding: 14px 18px 12px;
   }
   .deskbar {
     padding: 7px 13px;

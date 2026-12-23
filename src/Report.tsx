@@ -37,6 +37,35 @@ export function Report({ m }: { m: Metrics }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [rates, setRates] = useState<Rates>({ ...defaults })
   const bill = costs(m, rates)
+  const sections: [string, [string, string | number][]][] = [
+    [
+      'Outreach',
+      [
+        ['Openers within 30 min', pct(m.timely, m.total)],
+        ['Customer replies', count(m.reached)],
+        ['Reply rate among contacted', pct(m.reached, m.contacted)],
+        ['Overdue first contact', count(m.overdue)],
+      ],
+    ],
+    [
+      'Outcomes',
+      [
+        ['Provisional rescues', count(m.rescued)],
+        ['Confirmed returns', count(m.returns)],
+        ['Median resolution', duration(m.median)],
+        ['P90 resolution', duration(m.p90)],
+        ['Oldest unresolved', duration(m.oldest)],
+      ],
+    ],
+    [
+      'Exceptions',
+      [
+        ['Handoffs', count(m.handoff)],
+        ['Polite closures', count(m.abuse)],
+        ['Opt-outs', count(m.opted)],
+      ],
+    ],
+  ]
   const cards = [
     {
       name: 'Contacted',
@@ -102,27 +131,19 @@ export function Report({ m }: { m: Metrics }) {
           All {count(m.total)} distinct shipments · independent of inbox filters.{' '}
           {count(m.historical)} arrived in the feed more than 30 minutes after the failed attempt.
         </p>
-        <div className="figures">
-          {Object.entries({
-            'Openers within 30 min': pct(m.timely, m.total),
-            'Overdue first contact': count(m.overdue),
-            'Customer replies': count(m.reached),
-            'Reply rate among contacted': pct(m.reached, m.contacted),
-            'Provisional rescues': count(m.rescued),
-            'Confirmed returns': count(m.returns),
-            'Median resolution': duration(m.median),
-            'P90 resolution': duration(m.p90),
-            'Oldest unresolved': duration(m.oldest),
-            Handoffs: count(m.handoff),
-            'Polite closures': count(m.abuse),
-            'Opt-outs': count(m.opted),
-          }).map(([k, v]) => (
-            <div key={k}>
-              <small>{k}</small>
-              <b>{v}</b>
+        {sections.map(([title, rows]) => (
+          <section className="figure-section" key={title}>
+            <h3>{title}</h3>
+            <div className="figures">
+              {rows.map(([k, v]) => (
+                <div key={k}>
+                  <small>{k}</small>
+                  <b>{v}</b>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </section>
+        ))}
         <p>
           Rescues count verified slot, address and payment changes, excluding later returns.
           Resolution starts at the failed attempt. Final delivery, RTO rate and re-attempt success

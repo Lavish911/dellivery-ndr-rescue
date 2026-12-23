@@ -65,6 +65,12 @@ const ageOf = (c: Conversation) => {
 }
 const overdue = (c: Conversation) =>
   !c.contacted && c.phase === 'collecting' && ageOf(c) !== 'Under 30 min'
+function flagOf(c: Conversation): [string, string] {
+  if (c.failed) return ['flag-issue', 'Write issue']
+  if (c.owner !== 'agent') return ['flag-desk', c.owner === 'desk' ? 'Desk' : c.owner]
+  if (overdue(c)) return ['flag-late', 'Overdue']
+  return ['', '']
+}
 function Pick({
   name,
   value,
@@ -285,40 +291,35 @@ function Queue({
         </div>
       </div>
       <div className="reports" ref={list}>
-        {filtered.slice(number * limit, (number + 1) * limit).map((c) => (
-          <button
-            key={c.id}
-            aria-current={c.id === selected}
-            className={
-              'report ' +
-              (c.failed || c.phase === 'review' ? 'attention' : c.owner !== 'agent' ? 'manual' : '')
-            }
-            onClick={() => choose(c)}
-          >
-            <Brand brand={c.brand} />
-            <span className="summary">
-              <span className="row">
-                <strong>{c.brand}</strong>
-                <time>{format(c.attempted_at, true).split(',')[0]}</time>
+        {filtered.slice(number * limit, (number + 1) * limit).map((c) => {
+          const [flagClass, flagText] = flagOf(c)
+          return (
+            <button
+              key={c.id}
+              aria-current={c.id === selected}
+              className={
+                'report ' +
+                (c.failed || c.phase === 'review' ? 'attention' : c.owner !== 'agent' ? 'manual' : '')
+              }
+              onClick={() => choose(c)}
+            >
+              <Brand brand={c.brand} />
+              <span className="summary">
+                <span className="row">
+                  <strong>{c.brand}</strong>
+                  <time>{format(c.attempted_at, true).split(',')[0]}</time>
+                </span>
+                <span className="awb">{c.awb}</span>
+                <span className={'tag ' + c.reason + (c.phase === 'collecting' ? '' : ' tag-' + c.phase)}>
+                  {c.phase === 'collecting' ? reasonName(c.reason) : labels[c.phase] || c.phase}
+                </span>
+                {flagText && (
+                  <span className={'flag ' + flagClass}>{flagText}</span>
+                )}
               </span>
-              <span className="awb">{c.awb}</span>
-              <span className={'tag ' + c.reason}>
-                {c.phase === 'collecting' ? reasonName(c.reason) : labels[c.phase] || c.phase}
-              </span>
-              <span className="flag">
-                {c.failed
-                  ? 'Write issue'
-                  : c.owner !== 'agent'
-                    ? c.owner === 'desk'
-                      ? 'Desk'
-                      : c.owner
-                    : overdue(c)
-                      ? 'Overdue'
-                      : ''}
-              </span>
-            </span>
-          </button>
-        ))}
+            </button>
+          )
+        })}
         {!filtered.length && (
           <div className="empty">
             <PackageOpen size={30} />
