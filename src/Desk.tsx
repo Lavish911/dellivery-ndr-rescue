@@ -24,8 +24,9 @@ export function Desk({
   const claim = chat.owner === 'agent' || queue || chat.reclaimable
   const available = ['collecting', 'confirming', 'draft', 'consented', 'handoff'].includes(phase)
   if (!available && !inFlight) return null
+  const stateClass = inFlight ? 'alert' : mine ? 'owned' : queue ? 'queued' : ''
   return (
-    <div className={'deskbar ' + (mine ? 'owned' : '')}>
+    <div className={'deskbar ' + stateClass}>
       <div className="ownerline">
         <Headset size={16} />
         <strong>

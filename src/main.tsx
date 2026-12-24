@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft,
+  ArrowUpDown,
   BadgeCheck,
   Box,
   Check,
@@ -177,6 +178,7 @@ function Queue({
           </label>
           <button
             className={'square ' + (isFiltered || filters ? 'on' : '')}
+            data-filtered={isFiltered || undefined}
             aria-label="Filter conversations"
             aria-expanded={filters}
             onClick={() => setFilters(!filters)}
@@ -280,7 +282,10 @@ function Queue({
           {isFiltered ? (
             <button onClick={reset}>Reset filters</button>
           ) : (
-            <span>Desk priority first</span>
+            <span className="sort-order">
+              <ArrowUpDown size={11} />
+              Desk priority first
+            </span>
           )}
         </div>
       </div>
@@ -302,19 +307,32 @@ function Queue({
                 <time>{format(c.attempted_at, true).split(',')[0]}</time>
               </span>
               <span className="awb">{c.awb}</span>
-              <span className={'tag ' + c.reason}>
-                {c.phase === 'collecting' ? reasonName(c.reason) : labels[c.phase] || c.phase}
-              </span>
-              <span className="flag">
-                {c.failed
-                  ? 'Write issue'
-                  : c.owner !== 'agent'
-                    ? c.owner === 'desk'
-                      ? 'Desk'
-                      : c.owner
-                    : overdue(c)
-                      ? 'Overdue'
-                      : ''}
+              <span className="meta">
+                <span className={'tag ' + c.reason}>
+                  {c.phase === 'collecting' ? reasonName(c.reason) : labels[c.phase] || c.phase}
+                </span>
+                <span
+                  className={
+                    'flag ' +
+                    (c.failed
+                      ? 'issue'
+                      : c.owner !== 'agent'
+                        ? 'owner'
+                        : overdue(c)
+                          ? 'late'
+                          : '')
+                  }
+                >
+                  {c.failed
+                    ? 'Write issue'
+                    : c.owner !== 'agent'
+                      ? c.owner === 'desk'
+                        ? 'Desk'
+                        : c.owner
+                      : overdue(c)
+                        ? 'Overdue'
+                        : ''}
+                </span>
               </span>
             </span>
           </button>
@@ -599,7 +617,8 @@ function Detail({
             aria-label="Shipment details"
             onClick={() => setDetails(!details)}
           >
-            <Info size={19} />
+            <Info size={17} />
+            <span className="info-text">Details</span>
           </button>
           <label className="lang">
             <Globe2 size={15} />
@@ -630,7 +649,11 @@ function Detail({
           {chat?.events
             .filter((e) => ['inbound', 'reply', 'reminder'].includes(e.kind))
             .map((e) => (
-              <div key={e.seq} className={'bubble ' + (e.actor === 'customer' ? 'outgoing' : '')}>
+              <div
+                key={e.seq}
+                data-actor={e.actor}
+                className={'bubble ' + (e.actor === 'customer' ? 'outgoing' : '')}
+              >
                 <strong>
                   {e.actor === 'customer'
                     ? 'Customer'
@@ -638,7 +661,17 @@ function Detail({
                       ? 'Delivery desk'
                       : 'Dellivery'}
                 </strong>
-                <p lang={e.actor === 'customer' ? undefined : locale}>
+                <p
+                  lang={
+                    e.actor === 'customer'
+                      ? /[\u0900-\u097f]/.test(e.detail)
+                        ? 'hi'
+                        : /[\u0b80-\u0bff]/.test(e.detail)
+                          ? 'ta'
+                          : undefined
+                      : locale
+                  }
+                >
                   {chat.preview && e.seq === chat.events.at(-1)?.seq ? chat.preview : e.detail}
                 </p>
                 <time>{format(e.at)}</time>
@@ -664,9 +697,12 @@ function Detail({
               Contact stopped
             </div>
           ) : final ? (
-            <div className="outcome">
+            <div className={'outcome ' + (phase === 'review' ? 'outcome-review' : '')}>
               <Check size={16} />
-              {labels[phase]}
+              <span>{labels[phase]}</span>
+              {phase === 'review' && (
+                <small className="outcome-note">Check TMS above before continuing</small>
+              )}
               <button disabled={sending} onClick={() => void send('STOP')}>
                 Opt out
               </button>
@@ -769,6 +805,7 @@ function Detail({
           )}
         </div>
       </div>
+      <div className="drawer-scrim" onClick={() => setDetails(false)} aria-hidden="true" />
       <aside className="details" aria-label="Shipment details">
         <div className="shipment-title">
           <h2>Shipment details</h2>
@@ -810,7 +847,18 @@ function Detail({
           <dt>Preferred language</dt>
           <dd>{langName(c)}</dd>
         </dl>
-        <div className="statuscard">
+        <div
+          className="statuscard"
+          data-state={
+            phase === 'review' || phase === 'writing'
+              ? 'alert'
+              : chat?.mine
+                ? 'owned'
+                : chat?.owner !== 'agent'
+                  ? 'manual'
+                  : 'agent'
+          }
+        >
           <strong>{labels[phase]}</strong>
           <small>
             {chat?.owner === 'desk'
