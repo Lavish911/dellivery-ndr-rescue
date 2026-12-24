@@ -4,7 +4,7 @@ sessionStorage.setItem('desk-id', operator)
 export type Assignment = {
   owner: string
   mine: boolean
-  reclaimable: boolean
+  reclaimable: boolea
   suggestion?: string | null
 }
 export function Desk({
