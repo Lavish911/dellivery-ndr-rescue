@@ -94,7 +94,10 @@ export function Report({ m }: { m: Metrics }) {
       <dialog className="report-modal" ref={dialog} aria-label="Performance report">
         <div className="report-head">
           <div className="row">
-            <h2>Delivery performance</h2>
+            <div className="report-title-wrap">
+              <h2>Delivery performance</h2>
+              <span className="cohort-chip">{count(m.total)} shipments</span>
+            </div>
             <button
               className="modal-close"
               onClick={() => dialog.current?.close()}
@@ -109,49 +112,65 @@ export function Report({ m }: { m: Metrics }) {
             All {count(m.total)} distinct shipments · independent of inbox filters.{' '}
             {count(m.historical)} arrived in the feed more than 30 minutes after the failed attempt.
           </p>
-          <div className="report-groups">
-            <section className="report-group">
-              <h4>Outreach &amp; engagement</h4>
-              <div className="figures">
+          <div className="report-hero">
+            <div className="hero-metric rescue">
+              <small>Provisional rescues</small>
+              <b>{count(m.rescued)}</b>
+              <div className="hero-sub">
+                <span>Cohort rescues</span>
+                <strong>{pct(m.rescued, m.total)}</strong>
+              </div>
+            </div>
+            <div className="hero-metric rto">
+              <small>Confirmed returns</small>
+              <b>{count(m.returns)}</b>
+              <div className="hero-sub">
+                <span>Resolved total</span>
+                <strong>{count(m.resolved)}</strong>
+              </div>
+            </div>
+            <div className="hero-metric sla">
+              <small>Median resolution</small>
+              <b>{duration(m.median)}</b>
+              <div className="hero-sub">
+                <span>P90 resolution</span>
+                <strong>{duration(m.p90)}</strong>
+              </div>
+            </div>
+          </div>
+          <div className="report-ledgers">
+            <section className="report-ledger">
+              <div className="ledger-head">
+                <h4>Outreach &amp; engagement</h4>
+                <span>Value</span>
+              </div>
+              <div className="ledger-rows">
                 {Object.entries({
                   'Openers within 30 min': pct(m.timely, m.total),
                   'Overdue first contact': count(m.overdue),
                   'Customer replies': count(m.reached),
                   'Reply rate among contacted': pct(m.reached, m.contacted),
                 }).map(([k, v]) => (
-                  <div key={k}>
+                  <div className="ledger-row" key={k}>
                     <small>{k}</small>
                     <b>{v}</b>
                   </div>
                 ))}
               </div>
             </section>
-            <section className="report-group">
-              <h4>Outcomes &amp; resolution time</h4>
-              <div className="figures">
-                {Object.entries({
-                  'Provisional rescues': count(m.rescued),
-                  'Confirmed returns': count(m.returns),
-                  'Median resolution': duration(m.median),
-                  'P90 resolution': duration(m.p90),
-                }).map(([k, v]) => (
-                  <div key={k} className={k === 'Provisional rescues' ? 'highlight' : ''}>
-                    <small>{k}</small>
-                    <b>{v}</b>
-                  </div>
-                ))}
+            <section className="report-ledger">
+              <div className="ledger-head">
+                <h4>Exceptions &amp; backlog</h4>
+                <span>Value</span>
               </div>
-            </section>
-            <section className="report-group">
-              <h4>Exceptions &amp; backlog</h4>
-              <div className="figures">
+              <div className="ledger-rows">
                 {Object.entries({
                   'Oldest unresolved': duration(m.oldest),
                   Handoffs: count(m.handoff),
                   'Polite closures': count(m.abuse),
                   'Opt-outs': count(m.opted),
                 }).map(([k, v]) => (
-                  <div key={k}>
+                  <div className="ledger-row" key={k}>
                     <small>{k}</small>
                     <b>{v}</b>
                   </div>
@@ -171,35 +190,42 @@ export function Report({ m }: { m: Metrics }) {
               {count(m.outbound)} outbound messages and {count(m.manual)} operator replies within
               them. Rates apply to this view only.
             </p>
-            <div className="rates">
-              {(Object.keys(fields) as (keyof Rates)[]).map((k) => (
-                <label key={k}>
-                  <span>{fields[k]}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={rates[k] || ''}
-                    placeholder="0.00"
-                    onChange={(e) =>
-                      setRates({ ...rates, [k]: Math.max(0, Number(e.target.value) || 0) })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-            <div className="figures totals">
-              <div>
-                <small>Platform spend</small>
-                <b>{amount(bill.spend)}</b>
+            <div className="cost-split">
+              <div className="rates">
+                {(Object.keys(fields) as (keyof Rates)[]).map((k) => (
+                  <label key={k}>
+                    <span>{fields[k]}</span>
+                    <div className="rate-input">
+                      <span className="currency-mark" aria-hidden="true">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={rates[k] || ''}
+                        placeholder="0.00"
+                        onChange={(e) =>
+                          setRates({ ...rates, [k]: Math.max(0, Number(e.target.value) || 0) })
+                        }
+                      />
+                    </div>
+                  </label>
+                ))}
               </div>
-              <div>
-                <small>Per rescue</small>
-                <b>{amount(bill.per)}</b>
-              </div>
-              <div>
-                <small>With labor per rescue</small>
-                <b>{amount(bill.withLabor)}</b>
+              <div className="figures totals">
+                <div className="total-hero">
+                  <small>Per rescue</small>
+                  <b>{amount(bill.per)}</b>
+                </div>
+                <div className="total-row">
+                  <small>Platform spend</small>
+                  <b>{amount(bill.spend)}</b>
+                </div>
+                <div className="total-row">
+                  <small>With labor per rescue</small>
+                  <b>{amount(bill.withLabor)}</b>
+                </div>
               </div>
             </div>
             <p
