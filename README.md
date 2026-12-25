@@ -4,7 +4,7 @@
 
 **Day 4 · India AI Open · Forward Deployed Engineer, Build**
 
-The desk can search failed cash-on-delivery shipments by air waybill (AWB), inspect a masked timeline and resolve missed deliveries through a WhatsApp-style chat. This public app uses synthetic sandbox shipments. No login is required. Only enter fictional dataa.
+The desk can search failed cash-on-delivery shipments by air waybill (AWB), inspect a masked timeline and resolve missed deliveries through a WhatsApp-style chat. This public app uses synthetic sandbox shipments. No login is required. Only enter fictional data.
 
 ## Run the delivery desk
 

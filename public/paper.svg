@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="180" height="154" viewBox="0 0 180 154">
- <g fill="none" stroke="#71927b" stroke-opacity=".115" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.35">
-  <path d="M17 21l11-6 11 6v12l-11 6-11-6zM17 21l11 6 11-6M28 27v12m-5-21 10 6v5"/>
-  <path d="M126 91c11-11 23 1 13 12l-12 10-10-12c-7-12 6-19 9-10z" transform="rotate(14 125 100)"/>
-  <path d="M64 108c0 9-10 17-10 17s-10-9-10-17a10 10 0 1 1 20 0z"/><circle cx="54" cy="108" r="3.5"/>
-  <path d="M105 29l25-10-8 23-6-8-11-5zM116 34l14-15"/>
-  <path stroke-dasharray="3 5" d="M83 65q17 1 16-14t13-15M8 142q6-14 18-10t22-3"/>
-  <path d="M74 18v8m-4-4h8m66 112v7m-4-3h8M11 75v6m-3-3h6"/>
-  <circle cx="159" cy="58" r="3"/><circle cx="95" cy="132" r="2"/>
- </g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <g fill="none" stroke="#2d5449" stroke-opacity="0.065" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.1">
+    <path d="M22 28l10-5.5 10 5.5v11l-10 5.5-10-5.5zM22 28l10 5.5 10-5.5M32 33.5v11"/>
+    <path d="M114 96l10-5.5 10 5.5v11l-10 5.5-10-5.5zM114 96l10 5.5 10-5.5M124 101.5v11"/>
+    <path stroke-dasharray="2.5 4.5" d="M46 42c18 6 24 26 42 32s22 14 22 18"/>
+    <path d="M84 28h12m-6-6v12"/>
+    <path d="M36 116h8m-4-4v8"/>
+    <circle cx="128" cy="34" r="2.2"/>
+    <circle cx="72" cy="126" r="2.2"/>
+    <circle cx="24" cy="78" r="1.5"/>
+  </g>
+</svg>

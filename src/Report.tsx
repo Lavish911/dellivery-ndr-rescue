@@ -37,35 +37,6 @@ export function Report({ m }: { m: Metrics }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [rates, setRates] = useState<Rates>({ ...defaults })
   const bill = costs(m, rates)
-  const sections: [string, [string, string | number][]][] = [
-    [
-      'Outreach',
-      [
-        ['Openers within 30 min', pct(m.timely, m.total)],
-        ['Customer replies', count(m.reached)],
-        ['Reply rate among contacted', pct(m.reached, m.contacted)],
-        ['Overdue first contact', count(m.overdue)],
-      ],
-    ],
-    [
-      'Outcomes',
-      [
-        ['Provisional rescues', count(m.rescued)],
-        ['Confirmed returns', count(m.returns)],
-        ['Median resolution', duration(m.median)],
-        ['P90 resolution', duration(m.p90)],
-        ['Oldest unresolved', duration(m.oldest)],
-      ],
-    ],
-    [
-      'Exceptions',
-      [
-        ['Handoffs', count(m.handoff)],
-        ['Polite closures', count(m.abuse)],
-        ['Opt-outs', count(m.opted)],
-      ],
-    ],
-  ]
   const cards = [
     {
       name: 'Contacted',
@@ -121,79 +92,158 @@ export function Report({ m }: { m: Metrics }) {
         </span>
       </button>
       <dialog className="report-modal" ref={dialog} aria-label="Performance report">
-        <div className="row">
-          <h2>Delivery performance</h2>
-          <button onClick={() => dialog.current?.close()} aria-label="Close report">
-            <X size={18} />
-          </button>
-        </div>
-        <p>
-          All {count(m.total)} distinct shipments · independent of inbox filters.{' '}
-          {count(m.historical)} arrived in the feed more than 30 minutes after the failed attempt.
-        </p>
-        {sections.map(([title, rows]) => (
-          <section className="figure-section" key={title}>
-            <h3>{title}</h3>
-            <div className="figures">
-              {rows.map(([k, v]) => (
-                <div key={k}>
-                  <small>{k}</small>
-                  <b>{v}</b>
-                </div>
-              ))}
+        <div className="report-head">
+          <div className="row">
+            <div className="report-title-wrap">
+              <h2>Delivery performance</h2>
+              <span className="cohort-chip">{count(m.total)} shipments</span>
             </div>
-          </section>
-        ))}
-        <p>
-          Rescues count verified slot, address and payment changes, excluding later returns.
-          Resolution starts at the failed attempt. Final delivery, RTO rate and re-attempt success
-          need delivery outcomes and the full COD cohort.
-        </p>
-        <h3>Cost per rescue · estimate in ₹</h3>
-        <p>
-          Enter costs for this cohort. Zero defaults assume no billable spend. Includes all{' '}
-          {count(m.outbound)} outbound messages and {count(m.manual)} operator replies within them.
-          Rates apply to this view only.
-        </p>
-        <div className="rates">
-          {(Object.keys(fields) as (keyof Rates)[]).map((k) => (
-            <label key={k}>
-              {fields[k]}
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={rates[k] || ''}
-                placeholder="0.00"
-                onChange={(e) =>
-                  setRates({ ...rates, [k]: Math.max(0, Number(e.target.value) || 0) })
-                }
-              />
-            </label>
-          ))}
-        </div>
-        <div className="figures totals">
-          <div>
-            <small>Platform spend</small>
-            <b>{amount(bill.spend)}</b>
-          </div>
-          <div>
-            <small>Per rescue</small>
-            <b>{amount(bill.per)}</b>
-          </div>
-          <div>
-            <small>With labor per rescue</small>
-            <b>{amount(bill.withLabor)}</b>
+            <button
+              className="modal-close"
+              onClick={() => dialog.current?.close()}
+              aria-label="Close report"
+            >
+              <X size={17} />
+            </button>
           </div>
         </div>
-        <p>
-          {count(m.assisted)} operator-assisted shipments · {amount(bill.labor)} estimated labor.{' '}
-          {bill.per === null
-            ? 'No verified rescues yet.'
-            : bill.per > 10
-              ? 'Above ₹10. Review the largest costs and spending on unresolved cases.'
-              : 'Within the ₹10 target at these rates.'}
-        </p>
+        <div className="report-body">
+          <p className="report-lead">
+            All {count(m.total)} distinct shipments · independent of inbox filters.{' '}
+            {count(m.historical)} arrived in the feed more than 30 minutes after the failed attempt.
+          </p>
+          <div className="report-hero">
+            <div className="hero-metric rescue">
+              <small>Provisional rescues</small>
+              <b>{count(m.rescued)}</b>
+              <div className="hero-sub">
+                <span>Cohort rescues</span>
+                <strong>{pct(m.rescued, m.total)}</strong>
+              </div>
+            </div>
+            <div className="hero-metric rto">
+              <small>Confirmed returns</small>
+              <b>{count(m.returns)}</b>
+              <div className="hero-sub">
+                <span>Resolved total</span>
+                <strong>{count(m.resolved)}</strong>
+              </div>
+            </div>
+            <div className="hero-metric sla">
+              <small>Median resolution</small>
+              <b>{duration(m.median)}</b>
+              <div className="hero-sub">
+                <span>P90 resolution</span>
+                <strong>{duration(m.p90)}</strong>
+              </div>
+            </div>
+          </div>
+          <div className="report-ledgers">
+            <section className="report-ledger">
+              <div className="ledger-head">
+                <h4>Outreach &amp; engagement</h4>
+                <span>Value</span>
+              </div>
+              <div className="ledger-rows">
+                {Object.entries({
+                  'Openers within 30 min': pct(m.timely, m.total),
+                  'Overdue first contact': count(m.overdue),
+                  'Customer replies': count(m.reached),
+                  'Reply rate among contacted': pct(m.reached, m.contacted),
+                }).map(([k, v]) => (
+                  <div className="ledger-row" key={k}>
+                    <small>{k}</small>
+                    <b>{v}</b>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="report-ledger">
+              <div className="ledger-head">
+                <h4>Exceptions &amp; backlog</h4>
+                <span>Value</span>
+              </div>
+              <div className="ledger-rows">
+                {Object.entries({
+                  'Oldest unresolved': duration(m.oldest),
+                  Handoffs: count(m.handoff),
+                  'Polite closures': count(m.abuse),
+                  'Opt-outs': count(m.opted),
+                }).map(([k, v]) => (
+                  <div className="ledger-row" key={k}>
+                    <small>{k}</small>
+                    <b>{v}</b>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+          <p className="report-note">
+            Rescues count verified slot, address and payment changes, excluding later returns.
+            Resolution starts at the failed attempt. Final delivery, RTO rate and re-attempt success
+            need delivery outcomes and the full COD cohort.
+          </p>
+          <div className="cost-panel">
+            <h3>Cost per rescue · estimate in ₹</h3>
+            <p>
+              Enter costs for this cohort. Zero defaults assume no billable spend. Includes all{' '}
+              {count(m.outbound)} outbound messages and {count(m.manual)} operator replies within
+              them. Rates apply to this view only.
+            </p>
+            <div className="cost-split">
+              <div className="rates">
+                {(Object.keys(fields) as (keyof Rates)[]).map((k) => (
+                  <label key={k}>
+                    <span>{fields[k]}</span>
+                    <div className="rate-input">
+                      <span className="currency-mark" aria-hidden="true">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={rates[k] || ''}
+                        placeholder="0.00"
+                        onChange={(e) =>
+                          setRates({ ...rates, [k]: Math.max(0, Number(e.target.value) || 0) })
+                        }
+                      />
+                    </div>
+                  </label>
+                ))}
+              </div>
+              <div className="figures totals">
+                <div className="total-hero">
+                  <small>Per rescue</small>
+                  <b>{amount(bill.per)}</b>
+                </div>
+                <div className="total-row">
+                  <small>Platform spend</small>
+                  <b>{amount(bill.spend)}</b>
+                </div>
+                <div className="total-row">
+                  <small>With labor per rescue</small>
+                  <b>{amount(bill.withLabor)}</b>
+                </div>
+              </div>
+            </div>
+            <p
+              className={
+                'target-note ' +
+                (bill.per === null ? 'neutral' : bill.per > 10 ? 'over' : 'within')
+              }
+            >
+              {count(m.assisted)} operator-assisted shipments · {amount(bill.labor)} estimated
+              labor.{' '}
+              {bill.per === null
+                ? 'No verified rescues yet.'
+                : bill.per > 10
+                  ? 'Above ₹10. Review the largest costs and spending on unresolved cases.'
+                  : 'Within the ₹10 target at these rates.'}
+            </p>
+          </div>
+        </div>
       </dialog>
     </>
   )

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft,
+  ArrowUpDown,
   BadgeCheck,
   Box,
   Check,
@@ -16,6 +17,7 @@ import {
   Clock3,
   Copy,
   Globe2,
+  Headset,
   Info,
   MessageCircle,
   Package,
@@ -65,12 +67,6 @@ const ageOf = (c: Conversation) => {
 }
 const overdue = (c: Conversation) =>
   !c.contacted && c.phase === 'collecting' && ageOf(c) !== 'Under 30 min'
-function flagOf(c: Conversation): [string, string] {
-  if (c.failed) return ['flag-issue', 'Write issue']
-  if (c.owner !== 'agent') return ['flag-desk', c.owner === 'desk' ? 'Desk' : c.owner]
-  if (overdue(c)) return ['flag-late', 'Overdue']
-  return ['', '']
-}
 function Pick({
   name,
   value,
@@ -183,6 +179,7 @@ function Queue({
           </label>
           <button
             className={'square ' + (isFiltered || filters ? 'on' : '')}
+            data-filtered={isFiltered || undefined}
             aria-label="Filter conversations"
             aria-expanded={filters}
             onClick={() => setFilters(!filters)}
@@ -286,40 +283,65 @@ function Queue({
           {isFiltered ? (
             <button onClick={reset}>Reset filters</button>
           ) : (
-            <span>Desk priority first</span>
+            <span className="sort-order">
+              <ArrowUpDown size={11} />
+              Desk priority first
+            </span>
           )}
         </div>
       </div>
       <div className="reports" ref={list}>
-        {filtered.slice(number * limit, (number + 1) * limit).map((c) => {
-          const [flagClass, flagText] = flagOf(c)
-          return (
-            <button
-              key={c.id}
-              aria-current={c.id === selected}
-              className={
-                'report ' +
-                (c.failed || c.phase === 'review' ? 'attention' : c.owner !== 'agent' ? 'manual' : '')
-              }
-              onClick={() => choose(c)}
-            >
-              <Brand brand={c.brand} />
-              <span className="summary">
-                <span className="row">
-                  <strong>{c.brand}</strong>
-                  <time>{format(c.attempted_at, true).split(',')[0]}</time>
-                </span>
+        {filtered.slice(number * limit, (number + 1) * limit).map((c) => (
+          <button
+            key={c.id}
+            aria-current={c.id === selected}
+            className={
+              'report ' +
+              (c.failed || c.phase === 'review' ? 'attention' : c.owner !== 'agent' ? 'manual' : '')
+            }
+            onClick={() => choose(c)}
+          >
+            <Brand brand={c.brand} />
+            <span className="summary">
+              <span className="row">
+                <strong>{c.brand}</strong>
+                <span className="attempt-chip">Att. {c.attempt_no}</span>
+                <time>{format(c.attempted_at, true).split(',')[0]}</time>
+              </span>
+              <span className="awb-line">
                 <span className="awb">{c.awb}</span>
-                <span className={'tag ' + c.reason + (c.phase === 'collecting' ? '' : ' tag-' + c.phase)}>
+                <span className="lang-chip">{langName(c)}</span>
+              </span>
+              <span className="meta">
+                <span className={'tag ' + c.reason}>
                   {c.phase === 'collecting' ? reasonName(c.reason) : labels[c.phase] || c.phase}
                 </span>
-                {flagText && (
-                  <span className={'flag ' + flagClass}>{flagText}</span>
-                )}
+                <span
+                  className={
+                    'flag ' +
+                    (c.failed
+                      ? 'issue'
+                      : c.owner !== 'agent'
+                        ? 'owner'
+                        : overdue(c)
+                          ? 'late'
+                          : '')
+                  }
+                >
+                  {c.failed
+                    ? 'Write issue'
+                    : c.owner !== 'agent'
+                      ? c.owner === 'desk'
+                        ? 'Desk'
+                        : c.owner
+                      : overdue(c)
+                        ? 'Overdue'
+                        : ''}
+                </span>
               </span>
-            </button>
-          )
-        })}
+            </span>
+          </button>
+        ))}
         {!filtered.length && (
           <div className="empty">
             <PackageOpen size={30} />
@@ -586,13 +608,15 @@ function Detail({
           <button className="back" onClick={back} aria-label="Back to inbox">
             <ArrowLeft size={19} />
           </button>
-          <div className="chat-icon">
-            <MessageCircle size={21} />
-          </div>
-          <div>
-            <h2>Customer chat</h2>
+          <Brand brand={c.brand} />
+          <div className="chathead-meta">
+            <div className="chathead-top">
+              <h2>Customer chat</h2>
+              <span className="attempt-chip">Attempt {c.attempt_no}</span>
+              <span className={'tag ' + c.reason}>{reasonName(c.reason)}</span>
+            </div>
             <span className="subtitle">
-              {c.brand} <span>·</span> {c.awb}
+              <strong>{c.brand}</strong> <span>·</span> <span className="chat-awb">{c.awb}</span>
             </span>
           </div>
           <button
@@ -600,7 +624,8 @@ function Detail({
             aria-label="Shipment details"
             onClick={() => setDetails(!details)}
           >
-            <Info size={19} />
+            <Info size={17} />
+            <span className="info-text">Details</span>
           </button>
           <label className="lang">
             <Globe2 size={15} />
@@ -621,9 +646,9 @@ function Detail({
         <div className="messages" aria-live="polite">
           <div className="day">TMS sandbox · {labels[phase]}</div>
           {chat && !stopped && c.opening && (
-            <div className="bubble">
+            <div className="bubble" data-actor="agent">
               <strong>
-                Dellivery <BadgeCheck size={15} fill="#197963" color="white" />
+                Dellivery <BadgeCheck size={14} className="verified-badge" color="white" />
               </strong>
               <p lang={c.language || 'en'}>{c.opening}</p>
             </div>
@@ -631,15 +656,36 @@ function Detail({
           {chat?.events
             .filter((e) => ['inbound', 'reply', 'reminder'].includes(e.kind))
             .map((e) => (
-              <div key={e.seq} className={'bubble ' + (e.actor === 'customer' ? 'outgoing' : '')}>
+              <div
+                key={e.seq}
+                data-actor={e.actor}
+                className={'bubble ' + (e.actor === 'customer' ? 'outgoing' : '')}
+              >
                 <strong>
-                  {e.actor === 'customer'
-                    ? 'Customer'
-                    : e.actor === 'operator'
-                      ? 'Delivery desk'
-                      : 'Dellivery'}
+                  {e.actor === 'customer' ? (
+                    'Customer'
+                  ) : e.actor === 'operator' ? (
+                    <>
+                      <Headset size={13} />
+                      Delivery desk
+                    </>
+                  ) : (
+                    <>
+                      Dellivery <BadgeCheck size={14} className="verified-badge" color="white" />
+                    </>
+                  )}
                 </strong>
-                <p lang={e.actor === 'customer' ? undefined : locale}>
+                <p
+                  lang={
+                    e.actor === 'customer'
+                      ? /[\u0900-\u097f]/.test(e.detail)
+                        ? 'hi'
+                        : /[\u0b80-\u0bff]/.test(e.detail)
+                          ? 'ta'
+                          : undefined
+                      : locale
+                  }
+                >
                   {chat.preview && e.seq === chat.events.at(-1)?.seq ? chat.preview : e.detail}
                 </p>
                 <time>{format(e.at)}</time>
@@ -665,9 +711,12 @@ function Detail({
               Contact stopped
             </div>
           ) : final ? (
-            <div className="outcome">
+            <div className={'outcome ' + (phase === 'review' ? 'outcome-review' : '')}>
               <Check size={16} />
-              {labels[phase]}
+              <span>{labels[phase]}</span>
+              {phase === 'review' && (
+                <small className="outcome-note">Check TMS above before continuing</small>
+              )}
               <button disabled={sending} onClick={() => void send('STOP')}>
                 Opt out
               </button>
@@ -770,6 +819,7 @@ function Detail({
           )}
         </div>
       </div>
+      <div className="drawer-scrim" onClick={() => setDetails(false)} aria-hidden="true" />
       <aside className="details" aria-label="Shipment details">
         <div className="shipment-title">
           <h2>Shipment details</h2>
@@ -784,34 +834,51 @@ function Detail({
             <div className="subtitle">Cash on delivery</div>
           </div>
         </div>
-        <dl>
-          <dt>Air waybill</dt>
-          <dd className="copy">
-            {c.awb}
-            <button
-              title={copied ? 'Copied' : 'Copy AWB'}
-              aria-label="Copy AWB"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(c.awb)
-                  setCopied(true)
-                  setTimeout(() => setCopied(false), 1800)
-                } catch {
-                  setCopied(false)
-                }
-              }}
-            >
-              {copied ? <Check size={15} /> : <Copy size={15} />}
-            </button>
-          </dd>
-          <dt>Failure reason</dt>
-          <dd>
-            <span className={'tag ' + c.reason}>{reasonName(c.reason)}</span>
-          </dd>
-          <dt>Preferred language</dt>
-          <dd>{langName(c)}</dd>
+        <dl className="telemetry-grid">
+          <div className="telemetry-awb">
+            <dt>Air waybill</dt>
+            <dd className="copy">
+              {c.awb}
+              <button
+                title={copied ? 'Copied' : 'Copy AWB'}
+                aria-label="Copy AWB"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(c.awb)
+                    setCopied(true)
+                    setTimeout(() => setCopied(false), 1800)
+                  } catch {
+                    setCopied(false)
+                  }
+                }}
+              >
+                {copied ? <Check size={15} /> : <Copy size={15} />}
+              </button>
+            </dd>
+          </div>
+          <div>
+            <dt>Failure reason</dt>
+            <dd>
+              <span className={'tag ' + c.reason}>{reasonName(c.reason)}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>Preferred language</dt>
+            <dd>{langName(c)}</dd>
+          </div>
         </dl>
-        <div className="statuscard">
+        <div
+          className="statuscard"
+          data-state={
+            phase === 'review' || phase === 'writing'
+              ? 'alert'
+              : chat?.mine
+                ? 'owned'
+                : chat?.owner !== 'agent'
+                  ? 'manual'
+                  : 'agent'
+          }
+        >
           <strong>{labels[phase]}</strong>
           <small>
             {chat?.owner === 'desk'
@@ -852,29 +919,53 @@ function Detail({
             .slice()
             .reverse()
             .map((e) => (
-              <div key={e.seq} className={'event ' + e.kind} title={'Reference ' + e.ref}>
-                {e.kind === 'verified' ? <Check size={16} /> : <Clock3 size={16} />}
-                <strong>{e.kind.replaceAll('_', ' ')}</strong>
-                <small>{e.detail}</small>
-                <small className="stamp">
-                  {format(e.at, true)} · {e.actor}
-                </small>
+              <div
+                key={e.seq}
+                data-actor={e.actor}
+                data-kind={e.kind}
+                className={'event ' + e.kind}
+                title={'Reference ' + e.ref}
+              >
+                {e.kind === 'verified' ? <Check size={15} /> : <Clock3 size={15} />}
+                <div className="event-card">
+                  <div className="event-head">
+                    <strong>{e.kind.replaceAll('_', ' ')}</strong>
+                    <span className="event-actor">{e.actor}</span>
+                  </div>
+                  <small>{e.detail}</small>
+                  <small className="stamp">{format(e.at, true)}</small>
+                </div>
               </div>
             ))}
-          <div className="event">
-            <MessageCircle size={16} />
-            <strong>Opener prepared</strong>
-            {chat && <small>{format(chat.preparedAt, true)} IST · Agent</small>}
+          <div className="event" data-actor="agent" data-kind="opener">
+            <MessageCircle size={15} />
+            <div className="event-card">
+              <div className="event-head">
+                <strong>Opener prepared</strong>
+                <span className="event-actor">Agent</span>
+              </div>
+              {chat && <small className="stamp">{format(chat.preparedAt, true)} IST</small>}
+            </div>
           </div>
-          <div className="event">
-            <Box size={16} />
-            <strong>Report imported</strong>
-            {chat && <small>{format(chat.importedAt, true)} IST · TMS sandbox</small>}
+          <div className="event" data-actor="system" data-kind="import">
+            <Box size={15} />
+            <div className="event-card">
+              <div className="event-head">
+                <strong>Report imported</strong>
+                <span className="event-actor">TMS sandbox</span>
+              </div>
+              {chat && <small className="stamp">{format(chat.importedAt, true)} IST</small>}
+            </div>
           </div>
-          <div className="event">
-            <CircleAlert size={16} />
-            <strong>Attempt {c.attempt_no} failed</strong>
-            <small>{format(c.attempted_at, true)} IST · Courier</small>
+          <div className="event" data-actor="courier" data-kind="attempt">
+            <CircleAlert size={15} />
+            <div className="event-card">
+              <div className="event-head">
+                <strong>Attempt {c.attempt_no} failed</strong>
+                <span className="event-actor">Courier</span>
+              </div>
+              <small className="stamp">{format(c.attempted_at, true)} IST</small>
+            </div>
           </div>
         </div>
       </aside>
