@@ -110,6 +110,8 @@
   color: inherit;
   padding: 0;
   max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
 }
