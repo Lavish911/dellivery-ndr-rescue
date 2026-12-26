@@ -1,4 +1,4 @@
-/* Integrated KPI Summary Ledger Strip */
+/* Inbox metrics */
 .metrics-host {
   width: 100%;
   flex: none;
@@ -20,7 +20,7 @@
 @media (hover: hover) {
   .metrics:hover .see-report {
     background: var(--accent-hover);
-    color: #ffffff;
+    color: var(--on-accent);
     border-color: var(--accent-hover);
   }
 }
@@ -91,18 +91,20 @@
   border-radius: 6px;
   font-size: 12px;
   font-weight: 610;
-  color: #ffffff;
+  color: var(--on-accent);
   background: var(--accent);
   border: 1px solid var(--accent);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .see-report svg {
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
-/* Performance & Cost Report Modal */
+/* Performance report */
 .report-modal {
   width: min(790px, 94vw);
   border: 1px solid var(--line-strong);
@@ -155,7 +157,7 @@
   border-radius: 4px;
   background: var(--accent-tint);
   border: 1px solid var(--accent-border);
-  color: var(--accent-ink);
+  color: var(--ink-strong);
 }
 
 .modal-close {
@@ -212,13 +214,13 @@
 }
 
 .hero-metric.rto {
-  background: #fef6f6;
-  border-color: #f1d4d4;
+  background: light-dark(#fef6f6, #30232b);
+  border-color: light-dark(#f1d4d4, #583642);
 }
 
 .hero-metric.sla {
-  background: #f6f8fc;
-  border-color: #dce4f0;
+  background: light-dark(#f6f8fc, #1a293b);
+  border-color: light-dark(#dce4f0, #344960);
 }
 
 .hero-metric small {
@@ -248,11 +250,11 @@
 }
 
 .hero-metric.rto small {
-  color: #8f2d27;
+  color: light-dark(#8f2d27, #ffb1ac);
 }
 
 .hero-metric.rto small::before {
-  background: #c84b42;
+  background: light-dark(#c84b42, #ff8480);
 }
 
 .hero-metric.sla small::before {
@@ -275,7 +277,7 @@
 }
 
 .hero-metric.rto b {
-  color: #8f2920;
+  color: light-dark(#8f2920, #ffb1ac);
 }
 
 .hero-sub {
@@ -452,7 +454,7 @@
 
 .rates input:focus {
   border-color: var(--focus);
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid color-mix(in srgb, var(--focus) 22%, transparent);
 }
 
 .figures.totals {
@@ -536,7 +538,7 @@
   color: var(--muted) !important;
 }
 
-/* Operator Dispatch Strip */
+/* Human takeover */
 .deskbar {
   background: var(--surface-rail);
   border-bottom: 1px solid var(--line);
@@ -550,7 +552,7 @@
 .deskbar.queued {
   background: var(--accent-tint);
   border-bottom-color: var(--accent-border);
-  color: var(--accent-ink);
+  color: var(--ink-strong);
 }
 
 .deskbar.owned {
@@ -603,13 +605,13 @@
 .deskbar button:hover:not(:disabled) {
   background: var(--accent-tint);
   border-color: var(--accent-border);
-  color: var(--accent-ink);
+  color: var(--ink-strong);
 }
 
 .deskbar .claim,
 .opbuttons button:first-child {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   border-color: var(--accent);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
@@ -618,19 +620,19 @@
 .opbuttons button:first-child:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .deskbar.alert button {
   background: var(--alert);
-  color: #ffffff;
+  color: var(--on-accent);
   border-color: var(--alert);
   box-shadow: 0 1px 2px rgba(180, 83, 9, 0.18);
 }
 
 .deskbar.alert button:hover:not(:disabled) {
   filter: brightness(0.9);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .opbuttons {

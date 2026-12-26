@@ -4,9 +4,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: #125949;
+  background: light-dark(#125949, #176453);
   color: white;
-  border: 1px solid #104f40;
+  border: 1px solid light-dark(#104f40, #318a74);
   border-radius: 7px;
   padding: 7px 11px;
   font-size: 12px;
@@ -15,7 +15,7 @@
 }
 .explore:hover,
 .try-case button:hover:not(:disabled) {
-  background: #0a4338;
+  background: light-dark(#0a4338, #1d725f);
   color: white;
 }
 .report-controls {
@@ -37,7 +37,7 @@
   margin-top: 5px;
   font: inherit;
   color: inherit;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 7px;
 }
@@ -45,7 +45,7 @@
   min-width: 0;
 }
 .metrics .see-report small {
-  color: #f2f7fa;
+  color: light-dark(#f2f7fa, #163b32);
   display: block;
   font-size: 10px;
   font-weight: 500;
@@ -54,8 +54,8 @@
 }
 .report-modal p.timer-warning,
 .deskbar .pause-hint {
-  background: #fff5dc;
-  color: #764113;
+  background: light-dark(#fff5dc, #3d311e);
+  color: light-dark(#764113, #f3cb91);
   line-height: 1.4;
   padding: 6px 9px;
   border-radius: 6px;
@@ -64,7 +64,7 @@
 .related-attempt {
   font-size: 12px;
   line-height: 1.5;
-  background: #eff7f4;
+  background: light-dark(#eff7f4, #19352e);
   margin: 8px 0;
   padding: 9px;
   border-radius: 6px;
@@ -72,7 +72,7 @@
 }
 .related-attempt summary {
   cursor: pointer;
-  color: #125949;
+  color: light-dark(#125949, #99ebcb);
   font-weight: 600;
 }
 .related-attempt div {
@@ -96,7 +96,7 @@
   width: min(465px, 94vw);
   max-height: 88dvh;
   margin: auto;
-  background: white;
+  background: var(--surface);
   color: var(--ink-strong);
   border: 1px solid var(--line);
   box-shadow: 0 20px 70px #15242730;
@@ -146,13 +146,13 @@
   margin-top: 4px;
 }
 .example svg:first-child {
-  color: #126553;
+  color: light-dark(#126553, #75dfb9);
 }
 .example:hover:not(:disabled) {
-  background: #f5f8f6;
+  background: light-dark(#f5f8f6, #203831);
 }
 .try-case {
-  background: #edf8f3;
+  background: light-dark(#edf8f3, #19352e);
   border-radius: 10px;
   padding: 16px;
   margin-top: 6px;
@@ -160,7 +160,7 @@
 .queue-views {
   display: flex;
   gap: 3px;
-  background: #eaecee;
+  background: light-dark(#eaecee, #10181f);
   padding: 3px;
   border-radius: 8px;
   margin-top: 9px;
@@ -169,16 +169,16 @@
   flex: 1 0 auto;
   font-size: 11.5px;
   padding: 6px 3px;
-  color: #505760;
+  color: light-dark(#505760, #b8c7d5);
   font-weight: 560;
   border-radius: 6px;
 }
 .queue-views button:hover {
-  background: #ffffff88;
+  background: light-dark(#ffffff88, #ffffff0f);
 }
 .queue-views button[aria-pressed='true'] {
-  background: white;
-  color: #0a5847;
+  background: light-dark(#ffffff, #24443f);
+  color: light-dark(#0a5847, #92ebcd);
   box-shadow: 0 1px 3px #14292620;
   font-weight: 660;
 }
@@ -193,7 +193,7 @@
   padding: 3px 0;
 }
 .sort-order:hover {
-  color: #0a5847;
+  color: light-dark(#0a5847, #92ebcd);
 }
 @media (max-width: 900px) {
   header .sync {
@@ -214,11 +214,25 @@
     min-height: 32px;
   }
 }
-@media (max-width: 410px) {
+@media (max-width: 460px) {
   header .product {
     display: none;
   }
+}
+@media (max-width: 410px) {
   .queue-views button {
     font-size: 11px;
+  }
+}
+@media (max-width: 355px) {
+  header,
+  .right {
+    gap: 5px;
+  }
+  header {
+    padding: 0 7px;
+  }
+  .explore {
+    padding: 7px;
   }
 }

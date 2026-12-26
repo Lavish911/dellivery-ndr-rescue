@@ -8,6 +8,8 @@ The desk can search failed cash-on-delivery shipments by air waybill (AWB), insp
 
 ## Run the delivery desk
 
+Use the moon button beside **Refresh inbox** to turn on **Dark mode**. The sun switches back to light. The browser remembers your choice when local storage is available.
+
 On desktop the desk selects an untouched agent conversation when available. Mobile starts in the inbox. **Explore cases** opens a Hindi address repair, a recovered booking or an operator takeover from the public demo. Its **Open Hindi chat** button selects an unused address case. Confirming changes a real synthetic shipment. Operator-owned chats pause the agent until release. An expired assignment can be reclaimed.
 
 1. Open an untouched **Future delivery** report. Open the same URL in an independent private browser window for the customer. The pilot assigns a random operator identity to each browser tab. There are no staff credentials. Use only synthetic shipments.
@@ -129,6 +131,8 @@ Production uses Vercel Queues for delayed follow-ups. The trigger for `api/timer
 To verify real elapsed time locally, set `REMINDER_MINUTES=1` and `HANDOFF_MINUTES=2` for a single invocation of `node --env-file=.env scripts/timer-check.ts`. Use a separate test database and an isolated sandbox tenant. This creates a synthetic shipment. Keep production thresholds at 30 and 90. See the [walkthrough guide](docs/walkthrough.md) for a demonstration and incident checklist.
 
 ## AI usage log
+
+On 26 Dec 2026 Codex helped split the inbox and conversation views into separate components, consolidate filters and reporting, and add a light and dark theme switch.
 
 On 26 Dec 2026 Codex helped review live timelines and implement delayed follow-ups, opt-out and consent handling, first-chat selection, report filters, related attempts and regression tests. A replay exposed an overbroad Hindi negation rule. It was narrowed before repeating the replay. See [verification](docs/verification.md) for the boundary between simulated outcomes and live TMS results.
 

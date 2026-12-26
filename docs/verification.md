@@ -1,12 +1,16 @@
 # Pre-submission checks · 26 December 2026
 
+**Evening retest** · The sandbox recovered after the afternoon errors below. Starting at 8:39 PM IST, the [previous release](https://github.com/Lavish911/dellivery-ndr-rescue/commit/116e6c718005f5b8b6c59aa83139cecd30130245) used the deployed evaluation routes with two new test tenants. Separate runs verified one booking after simultaneous confirmations, a Hindi address correction after rejecting PIN 999999, one prepaid link with payment pending, a confirmed return and an opt-out with no further replies. Some connections reset during testing.
+
+**Theme and UI checks** · The frontend cleanup kept the same server and evaluation handlers. Chrome checks with synthetic responses covered light and dark mode, keyboard use, preference persistence, blocked local storage, unsent drafts, all seven filters, takeover and release, the cost report and mobile navigation. The 48 quick reply strings matched the prior release across all four languages.
+
 The local production build and 51 tests passed with no skips. The 300-case replay matched [the aggregate report](replay.json) exactly, including 224 simulated effects, zero duplicates and zero wrong or premature effects. The first run of the revised intent rules missed six Hindi polite closures. Restricting the negation guard to delivery-specific phrases restored those cases. The checks cover action-specific consent, denied requests, opt-out variants, late wake-ups, competing workers, an IST date boundary and an isolated shipment history across reports.
 
 The desktop opened an agent-controlled chat. The report split fresh and historical imports and reconciled both counts to the full period. Browser checks covered 320, 375, 760, 768, 1024 and 1440 pixels.
 
-**Live sandbox boundary** · Tenant and fixture creation returned HTTP 500 repeatedly. Using existing synthetic shipments on separate test keys, the local service read shipments, checked PINs, handled a rejected return, closed abuse, suppressed contact after STOP and passed a real-time reminder test. Two competing workers produced one reminder at one minute, then one handoff at two minutes with no booking. Production uses the longer 30-minute reminder and 60-minute response window.
+**Afternoon sandbox incident** · Tenant and fixture creation returned HTTP 500 repeatedly. Using existing synthetic shipments on separate test keys, the local service read shipments, checked PINs, handled a rejected return, closed abuse, suppressed contact after STOP and passed a real-time reminder test. Two competing workers produced one reminder at one minute, then one handoff at two minutes with no booking. Production uses the longer 30-minute reminder and 60-minute response window.
 
-During the local integration run the upstream service returned HTTP 500 on all four attempts per operation for address, slot, return, prepaid and opt-out. The service persisted each uncertain operation for review. No shipment change was claimed as verified. Local suppression still blocked further replies. Recheck the sandbox using isolated keys before reporting a fresh successful upstream write. Earlier successful integration runs below are dated separately.
+During the afternoon integration run the upstream service returned HTTP 500 on all four attempts per operation for address, slot, return, prepaid and opt-out. The service persisted each uncertain operation for review. No shipment change was claimed as verified. Local suppression still blocked further replies.
 
 # Day 5 release verification · 22 December 2026
 

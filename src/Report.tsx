@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import {
+  type LucideIcon,
   BarChart3,
   UsersRound,
   CircleCheckBig,
@@ -10,8 +11,8 @@ import {
   ArrowUpRight,
 } from 'lucide-react'
 import { costs, defaults, pct, type Reports, type Rates } from '../shared/metrics'
+import { count } from './display'
 
-const count = (x: number) => x.toLocaleString('en-IN')
 const amount = (n: number | null) =>
   n === null
     ? 'N/A'
@@ -33,6 +34,19 @@ const fields: Record<keyof Rates, string> = {
   infrastructure: 'Allocated infrastructure',
   labor: 'Labor · per assisted case',
 }
+
+function metric(Icon: LucideIcon, name: string, value: string, hint: string) {
+  return (
+    <span className="metric">
+      <span>
+        <Icon size={15} />
+        {name}
+      </span>
+      <b>{value}</b>
+      <small>{hint}</small>
+    </span>
+  )
+}
 export function Report({ reports }: { reports: Reports }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [rates, setRates] = useState<Rates>({ ...defaults })
@@ -42,38 +56,6 @@ export function Report({ reports }: { reports: Reports }) {
   const periods = { all: 'All dates', today: 'Today', week: 'Last 7 days', month: 'Last 30 days' }
   const groups = { all: 'All imports', fresh: 'Fresh imports', historical: 'Historical imports' }
   const bill = costs(m, rates)
-  const cards = [
-    {
-      name: 'Contacted',
-      value: count(m.contacted),
-      hint: count(m.reached) + ' replied',
-      Icon: UsersRound,
-    },
-    {
-      name: 'Resolved',
-      value: count(m.resolved),
-      hint: count(m.returns) + ' returned',
-      Icon: CircleCheckBig,
-    },
-    {
-      name: 'Rescued',
-      value: pct(m.rescued, m.total),
-      hint: count(m.rescued) + ' of ' + count(m.total),
-      Icon: PackageCheck,
-    },
-    {
-      name: 'Median resolution',
-      value: duration(m.median),
-      hint: 'P90 ' + duration(m.p90),
-      Icon: Timer,
-    },
-    {
-      name: 'Cost per rescue',
-      value: amount(bill.per),
-      hint: 'Estimate · edit rates',
-      Icon: IndianRupee,
-    },
-  ]
   return (
     <>
       <button
@@ -81,16 +63,16 @@ export function Report({ reports }: { reports: Reports }) {
         onClick={() => dialog.current?.showModal()}
         aria-label="Open performance and cost report"
       >
-        {cards.map(({ name, value, hint, Icon }) => (
-          <span className="metric" key={name}>
-            <span>
-              <Icon size={15} />
-              {name}
-            </span>
-            <b>{value}</b>
-            <small>{hint}</small>
-          </span>
-        ))}
+        {metric(UsersRound, 'Contacted', count(m.contacted), count(m.reached) + ' replied')}
+        {metric(CircleCheckBig, 'Resolved', count(m.resolved), count(m.returns) + ' returned')}
+        {metric(
+          PackageCheck,
+          'Rescued',
+          pct(m.rescued, m.total),
+          count(m.rescued) + ' of ' + count(m.total),
+        )}
+        {metric(Timer, 'Median resolution', duration(m.median), 'P90 ' + duration(m.p90))}
+        {metric(IndianRupee, 'Cost per rescue', amount(bill.per), 'Estimate · edit rates')}
         <span className="see-report">
           <BarChart3 size={19} />
           <span>
@@ -158,71 +140,58 @@ export function Report({ reports }: { reports: Reports }) {
             </p>
           )}
           <div className="report-hero">
-            <div className="hero-metric rescue">
-              <small>Provisional rescues</small>
-              <b>{count(m.rescued)}</b>
-              <div className="hero-sub">
-                <span>Cohort rescues</span>
-                <strong>{pct(m.rescued, m.total)}</strong>
+            {[
+              [
+                'rescue',
+                'Provisional rescues',
+                count(m.rescued),
+                'Cohort rescues',
+                pct(m.rescued, m.total),
+              ],
+              ['rto', 'Confirmed returns', count(m.returns), 'Resolved total', count(m.resolved)],
+              ['sla', 'Median resolution', duration(m.median), 'P90 resolution', duration(m.p90)],
+            ].map(([type, name, value, label, stat]) => (
+              <div key={type} className={'hero-metric ' + type}>
+                <small>{name}</small>
+                <b>{value}</b>
+                <div className="hero-sub">
+                  <span>{label}</span>
+                  <strong>{stat}</strong>
+                </div>
               </div>
-            </div>
-            <div className="hero-metric rto">
-              <small>Confirmed returns</small>
-              <b>{count(m.returns)}</b>
-              <div className="hero-sub">
-                <span>Resolved total</span>
-                <strong>{count(m.resolved)}</strong>
-              </div>
-            </div>
-            <div className="hero-metric sla">
-              <small>Median resolution</small>
-              <b>{duration(m.median)}</b>
-              <div className="hero-sub">
-                <span>P90 resolution</span>
-                <strong>{duration(m.p90)}</strong>
-              </div>
-            </div>
+            ))}
           </div>
           <div className="report-ledgers">
-            <section className="report-ledger">
-              <div className="ledger-head">
-                <h4>Outreach &amp; engagement</h4>
-                <span>Value</span>
-              </div>
-              <div className="ledger-rows">
-                {Object.entries({
-                  'Openers within 30 min': pct(m.timely, m.total),
-                  'Overdue first contact': count(m.overdue),
-                  'Customer replies': count(m.reached),
-                  'Reply rate among contacted': pct(m.reached, m.contacted),
-                }).map(([k, v]) => (
-                  <div className="ledger-row" key={k}>
-                    <small>{k}</small>
-                    <b>{v}</b>
-                  </div>
-                ))}
-              </div>
-            </section>
-            <section className="report-ledger">
-              <div className="ledger-head">
-                <h4>Exceptions &amp; backlog</h4>
-                <span>Value</span>
-              </div>
-              <div className="ledger-rows">
-                {Object.entries({
-                  'Oldest unresolved': duration(m.oldest),
-                  'Follow-ups due': count(m.due),
-                  Handoffs: count(m.handoff),
-                  'Polite closures': count(m.abuse),
-                  'Opt-outs': count(m.opted),
-                }).map(([k, v]) => (
-                  <div className="ledger-row" key={k}>
-                    <small>{k}</small>
-                    <b>{v}</b>
-                  </div>
-                ))}
-              </div>
-            </section>
+            {Object.entries({
+              'Outreach & engagement': {
+                'Openers within 30 min': pct(m.timely, m.total),
+                'Overdue first contact': count(m.overdue),
+                'Customer replies': count(m.reached),
+                'Reply rate among contacted': pct(m.reached, m.contacted),
+              },
+              'Exceptions & backlog': {
+                'Oldest unresolved': duration(m.oldest),
+                'Follow-ups due': count(m.due),
+                Handoffs: count(m.handoff),
+                'Polite closures': count(m.abuse),
+                'Opt-outs': count(m.opted),
+              },
+            }).map(([name, rows]) => (
+              <section className="report-ledger" key={name}>
+                <div className="ledger-head">
+                  <h4>{name}</h4>
+                  <span>Value</span>
+                </div>
+                <div className="ledger-rows">
+                  {Object.entries(rows).map(([k, v]) => (
+                    <div className="ledger-row" key={k}>
+                      <small>{k}</small>
+                      <b>{v}</b>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
           </div>
           <p className="report-note">
             Rescues count verified slot, address and payment changes, excluding later returns.
