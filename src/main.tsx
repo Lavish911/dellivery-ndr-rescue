@@ -2,11 +2,15 @@ import { Desk, operator, type Assignment } from './Desk'
 import { Report } from './Report'
 import './styles.css'
 import './desk.css'
+import './views.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft,
   ArrowUpDown,
+  Compass,
+  MapPinCheck,
+  CalendarCheck,
   BadgeCheck,
   Box,
   Check,
@@ -94,6 +98,99 @@ function Pick({
     </label>
   )
 }
+const views = {
+  All: () => true,
+  'Needs desk': (c: Conversation) =>
+    c.failed ||
+    ['review', 'handoff', 'draft', 'consented'].includes(c.phase) ||
+    (c.owner !== 'agent' && ['collecting', 'confirming'].includes(c.phase)),
+  'Awaiting yes': (c: Conversation) => c.phase === 'confirming',
+  Resolved: (c: Conversation) => ['scheduled', 'updated', 'returned', 'prepaid'].includes(c.phase),
+}
+
+function Cases({ items, choose }: { items: Conversation[]; choose: (item: Conversation) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const examples = [
+    {
+      icon: MapPinCheck,
+      title: 'Hindi address correction',
+      detail: 'See an unserved PIN, a correction and a verified address update in Hindi.',
+      item: items.find(
+        (c) => c.id === '26ff4798-ad65-4857-bdc6-e7b035b87e0e' && c.phase === 'updated',
+      ),
+    },
+    {
+      icon: CalendarCheck,
+      title: 'Recovered booking',
+      detail: 'Follow the interrupted request through recovery to one verified booking.',
+      item: items.find(
+        (c) => c.id === '2b585ad3-ef60-40be-8574-96ea462cd42c' && c.phase === 'scheduled',
+      ),
+    },
+    {
+      icon: Headset,
+      title: 'Operator takeover',
+      detail: 'Trace the desk proposal, customer consent and operator approval.',
+      item: items.find(
+        (c) => c.id === 'ea9a80cf-c64c-414e-ad80-a4f244f1e23d' && c.phase === 'scheduled',
+      ),
+    },
+  ]
+  const fresh = items.find(
+    (c) =>
+      c.reason === 'ADDRESS_ISSUE' &&
+      c.language === 'hi' &&
+      !c.contacted &&
+      c.owner === 'agent' &&
+      c.phase === 'collecting',
+  )
+  function open(item: Conversation) {
+    dialog.current?.close()
+    choose(item)
+  }
+  return (
+    <>
+      <button className="explore" onClick={() => dialog.current?.showModal()}>
+        <Compass size={15} />
+        Explore cases
+      </button>
+      <dialog className="case-dialog" ref={dialog} aria-label="Explore delivery cases">
+        <div className="row">
+          <h2>Explore delivery cases</h2>
+          <button aria-label="Close cases" onClick={() => dialog.current?.close()}>
+            <X size={18} />
+          </button>
+        </div>
+        <p>Open a completed shipment to inspect its chat and delivery activity.</p>
+        {examples.map(({ item, icon: Icon, title, detail }) => (
+          <button
+            key={title}
+            className="example"
+            disabled={!item}
+            onClick={() => item && open(item)}
+          >
+            <Icon size={21} />
+            <span>
+              <b>{title}</b>
+              <small>{item ? detail : 'This example is unavailable in this inbox.'}</small>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+        <div className="try-case">
+          <b>Try a Hindi PIN check</b>
+          <p>
+            Open a fresh sandbox chat. Use the sample address, send it, then correct the PIN.
+            Confirming updates the sandbox shipment.
+          </p>
+          <button disabled={!fresh} onClick={() => fresh && open(fresh)}>
+            {fresh ? 'Open Hindi chat' : 'No fresh Hindi address cases'}
+          </button>
+        </div>
+      </dialog>
+    </>
+  )
+}
 function Queue({
   all,
   selected,
@@ -114,7 +211,9 @@ function Queue({
   const [filters, setFilters] = useState(false)
   const [page, setPage] = useState(0)
   const list = useRef<HTMLDivElement>(null)
-  const filtered = useMemo(
+  const [view, setView] = useState<keyof typeof views>('All')
+  const [order, setOrder] = useState('priority')
+  const matches = useMemo(
     () =>
       all.filter(
         (c) =>
@@ -129,10 +228,20 @@ function Queue({
       ),
     [all, q, reason, language, brand, status, age, owner, problem],
   )
+  const filtered = useMemo(() => {
+    const rows = matches.filter(views[view])
+    if (order !== 'priority')
+      rows.sort(
+        (a, b) => (order === 'newest' ? -1 : 1) * a.attempted_at.localeCompare(b.attempted_at),
+      )
+    return rows
+  }, [matches, view, order])
   const pages = Math.max(1, Math.ceil(filtered.length / limit))
   const number = Math.min(page, pages - 1)
   const isFiltered = !!(language || reason || brand || status || age || owner || problem)
   function reset() {
+    setView('All')
+    setOrder('priority')
     setQ('')
     setReason('')
     setLanguage('')
@@ -145,7 +254,7 @@ function Queue({
   }
   useEffect(() => {
     list.current?.scrollTo(0, 0)
-  }, [number, reason, language, q])
+  }, [number, reason, language, q, view, order, brand, status, age, owner, problem])
   return (
     <aside className="queue" aria-label="Delivery reports">
       <div className="controls">
@@ -278,16 +387,42 @@ function Queue({
             />
           </div>
         )}
+        <div className="queue-views" role="group" aria-label="Inbox views">
+          {(Object.keys(views) as (keyof typeof views)[]).map((name) => (
+            <button
+              key={name}
+              aria-pressed={view === name}
+              onClick={() => {
+                setView(name)
+                setPage(0)
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
         <div className="sort">
-          <span>{isFiltered ? 'Filtered reports' : 'All reports'}</span>
-          {isFiltered ? (
+          {isFiltered || q || view !== 'All' || order !== 'priority' ? (
             <button onClick={reset}>Reset filters</button>
           ) : (
-            <span className="sort-order">
-              <ArrowUpDown size={11} />
-              Desk priority first
-            </span>
+            <span>All reports</span>
           )}
+          <label className="sort-order">
+            <ArrowUpDown size={12} />
+            <select
+              aria-label="Sort reports"
+              value={order}
+              onChange={(e) => {
+                setOrder(e.target.value)
+                setPage(0)
+              }}
+            >
+              <option value="priority">Desk priority first</option>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+            <ChevronDown size={12} />
+          </label>
         </div>
       </div>
       <div className="reports" ref={list}>
@@ -319,13 +454,7 @@ function Queue({
                 <span
                   className={
                     'flag ' +
-                    (c.failed
-                      ? 'issue'
-                      : c.owner !== 'agent'
-                        ? 'owner'
-                        : overdue(c)
-                          ? 'late'
-                          : '')
+                    (c.failed ? 'issue' : c.owner !== 'agent' ? 'owner' : overdue(c) ? 'late' : '')
                   }
                 >
                   {c.failed
@@ -471,6 +600,7 @@ function Detail({
   const [details, setDetails] = useState(false)
   const [copied, setCopied] = useState(false)
   const [draft, setDraft] = useState('')
+  const composer = useRef<HTMLInputElement>(null)
   const [chat, setChat] = useState<Chat>()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -751,6 +881,22 @@ function Detail({
                         {slot}
                       </button>
                     ))
+                  ) : address && locale === 'hi' && chat.owner === 'agent' ? (
+                    <button
+                      disabled={sending || !!draft.trim()}
+                      onClick={() => {
+                        setDraft(
+                          kind === 'address'
+                            ? 'सही पिनकोड 110016 है'
+                            : 'मकान 42, नमूना गली, लैंडमार्क टेस्ट स्कूल, शहर दिल्ली, पिनकोड 999999',
+                        )
+                        composer.current?.focus()
+                      }}
+                    >
+                      {kind === 'address'
+                        ? 'Use sample PIN · 110016'
+                        : 'Use sample address · 999999'}
+                    </button>
                   ) : address ? (
                     <button disabled={sending} onClick={() => void send(words[4])}>
                       {words[4]}
@@ -803,6 +949,7 @@ function Detail({
                   maxLength={500}
                   onChange={(e) => setDraft(e.target.value)}
                   aria-label="Customer reply"
+                  ref={composer}
                   placeholder={
                     locale === 'hi'
                       ? 'अपना जवाब लिखें…'
@@ -1029,6 +1176,7 @@ function App() {
         <strong className="logo">Dellivery</strong>
         <span className="product">NDR Rescue</span>
         <div className="right">
+          {data && <Cases items={data.items} choose={choose} />}
           <span className="sync">
             {data?.lastSync && (
               <>

@@ -135,4 +135,6 @@ On 22 Dec 2026 Codex helped implement the Day 4 console, operator ownership, met
 
 The local Naive Bayes classifier chooses whether an ambiguous message merits a scheduling question. It has no authority to confirm, create a booking or call the TMS. No customer text is sent to a third-party model.
 
+On 26 Dec 2026 Codex helped add the **Explore cases** dialog, inbox views, date sorting and Hindi sample drafts. The example buttons open existing synthetic records. In a fresh Hindi address case the sample button fills the composer. Review and send the sample, then use the corrected PIN and review the proposal before confirming. No sample button submits a message automatically.
+
 On 22 Dec 2026 Codex helped implement the Day 5 background cycle, language and consent checks, test scripts, release checks and walkthrough guide. Testing included an isolated TMS tenant, a real-time reminder test, the full replay and a history scan. A new test exposed a negated cancellation interpreted as a return request. The fix invalidates the pending change and requires a new proposal before consent.

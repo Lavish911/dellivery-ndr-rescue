@@ -1,0 +1,150 @@
+.explore,
+.try-case button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #125949;
+  color: white;
+  border: 1px solid #104f40;
+  border-radius: 7px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.explore:hover,
+.try-case button:hover:not(:disabled) {
+  background: #0a4338;
+  color: white;
+}
+.case-dialog {
+  width: min(465px, 94vw);
+  max-height: 88dvh;
+  margin: auto;
+  background: white;
+  color: var(--ink-strong);
+  border: 1px solid var(--line);
+  box-shadow: 0 20px 70px #15242730;
+  padding: 22px;
+  border-radius: 16px;
+  overflow: auto;
+}
+.case-dialog::backdrop {
+  background: #10202266;
+  backdrop-filter: blur(3px);
+}
+.case-dialog h2 {
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.case-dialog .row button {
+  padding: 6px;
+}
+.case-dialog p,
+.case-dialog small {
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 420;
+  color: var(--muted);
+}
+.case-dialog p {
+  margin: 6px 0 15px;
+}
+.case-dialog b {
+  font-size: 14px;
+}
+.example {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding: 16px 5px;
+  border-radius: 0;
+}
+.example span {
+  flex: 1;
+}
+.example small {
+  display: block;
+  margin-top: 4px;
+}
+.example svg:first-child {
+  color: #126553;
+}
+.example:hover:not(:disabled) {
+  background: #f5f8f6;
+}
+.try-case {
+  background: #edf8f3;
+  border-radius: 10px;
+  padding: 16px;
+  margin-top: 6px;
+}
+.queue-views {
+  display: flex;
+  gap: 3px;
+  background: #eaecee;
+  padding: 3px;
+  border-radius: 8px;
+  margin-top: 9px;
+}
+.queue-views button {
+  flex: 1 0 auto;
+  font-size: 11.5px;
+  padding: 6px 3px;
+  color: #505760;
+  font-weight: 560;
+  border-radius: 6px;
+}
+.queue-views button:hover {
+  background: #ffffff88;
+}
+.queue-views button[aria-pressed='true'] {
+  background: white;
+  color: #0a5847;
+  box-shadow: 0 1px 3px #14292620;
+  font-weight: 660;
+}
+.sort-order select {
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  text-align: right;
+  padding: 3px 0;
+}
+.sort-order:hover {
+  color: #0a5847;
+}
+@media (max-width: 900px) {
+  header .sync {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  header .environment {
+    display: none;
+  }
+  .explore {
+    padding: 7px 9px;
+  }
+  .case-dialog {
+    padding: 16px;
+  }
+  .queue-views button {
+    min-height: 32px;
+  }
+}
+@media (max-width: 410px) {
+  header .product {
+    display: none;
+  }
+  .queue-views button {
+    font-size: 11px;
+  }
+}
