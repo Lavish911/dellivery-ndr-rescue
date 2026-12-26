@@ -17,6 +17,7 @@ export type Runtime = {
   tenant: string
   request?: typeof fetch
   now?: () => Date
+  wake?: (id: string, delaySeconds: number, stage: 'reminder' | 'handoff') => void
 }
 export type Chat = {
   id: string

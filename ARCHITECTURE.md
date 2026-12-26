@@ -17,6 +17,8 @@ flowchart TD
   B --> W
   B --> I
   B --> F[Check eligibility and post opening or reminder]
+  D -->|After opener or reminder commit| Q[Delayed conversation ID]
+  Q -->|Queue callback| F
   F --> D
   W <-->|Check, write, reconcile| T
   W -->|Attempts and result| D
@@ -89,7 +91,9 @@ A chat stores first contact, first reply and reminder times. The importer prepar
 
 The GitHub workflow has no checkout or repository permissions. It checks health and requests a protected cycle. An inbox read can also start the same work through Vercel waitUntil. A conditional PostgreSQL upsert grants one four-minute claim across instances, longer than the 180-second function limit. Crashed invocations leave an expiring claim. The worker prioritizes pending opt-outs, resumes up to three pending jobs, polls the feed and checks due chats. Failed feed requests leave the checkpoint intact. An expired evaluation key prevents further automated work for its tenant until a session is renewed.
 
-Default thresholds are 30 minutes for a single reminder and 90 minutes from opener to desk handoff. A late scan past 90 minutes goes directly to the desk. An explicit human request or repeated ambiguity assigns the desk immediately. Assignment sets the owner to `desk` and silences the agent except for STOP. The Vercel scheduler is best effort, with 12 due chats per invocation. A persistent queue and alerts on overdue cases are needed before committing to an outreach SLA.
+An opener commit schedules one delayed Vercel Queue message with an internal chat ID. A worker waking after 30 minutes of silence records one reminder and schedules a second wake. The response window runs from the actual reminder for HANDOFF_MINUTES minus REMINDER_MINUTES (60 minutes by default). A late wake cannot skip the reminder. A direct request for a human or repeated ambiguity can still trigger immediate takeover. Assignment sets the owner to `desk` and silences the agent except for STOP.
+
+Publishing happens after commit. A crash or unavailable queue can leave a timer without a message. The scheduled and inbox-triggered sweeps recover due work from PostgreSQL, up to 12 chats per cycle. Queue callbacks, sweep retries and overlapping workers share the same locks and eligibility checks. Expired evaluator handles cannot authorize a follow-up. Monitor the due count on the report. A delayed feed scan can still miss the pilot's first-contact target.
 
 ## Live desk and ownership
 
@@ -100,6 +104,10 @@ A random per-tab capability is hashed before storage. The UI exposes a short lab
 The desk uses approved prompts and masked proposals. In assisted mode, a customer message can create a draft without sending a bot reply. Only an operator can send the proposal. Customer acceptance changes the phase to consented. The assigned operator can then apply the change. The durable job records the authorizing owner. The worker rechecks ownership and eligibility on dispatch. Release, closure and a new takeover are blocked during dispatch or review. Review checks use the TMS evidence without creating a new job. STOP overrides assignments and suppressed recipients stay silent.
 
 ## Report definitions
+
+Each conversation keeps an independent proposal and version. The activity panel also queries other NDRs by tenant and AWB. These read-only sections include attempt metadata and masked journal entries. They never contribute to the active proposal or unlock an address preview.
+
+The report starts with all imports. Optional filters group by first failure date in IST (today, seven or thirty calendar days including today) and whether that first report arrived within 30 minutes. The selected cohort includes later attempts on the same AWB. Its distinct shipments form the denominator for rescue and timely contact percentages.
 
 The database joins the tenant's NDRs to chat events and write jobs. The report groups by AWB. First contact uses the time the opener was posted and falls back to the earliest contact event for legacy chats. An inbound turn counts as reached. Historical imports arrived more than 30 minutes after the failed attempt. Timely contact and rescue percentages use the full imported cohort, including historical reports. Handoffs, abuse and suppression are separate counts. Resolution time runs from the first failed attempt to the latest verified operational write. Median and p90 use linear interpolation. An opt-out alone never counts as resolved. A later verified return supersedes a rescue.
 

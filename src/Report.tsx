@@ -9,7 +9,7 @@ import {
   X,
   ArrowUpRight,
 } from 'lucide-react'
-import { costs, defaults, pct, type Metrics, type Rates } from '../shared/metrics'
+import { costs, defaults, pct, type Reports, type Rates } from '../shared/metrics'
 
 const count = (x: number) => x.toLocaleString('en-IN')
 const amount = (n: number | null) =>
@@ -33,9 +33,14 @@ const fields: Record<keyof Rates, string> = {
   infrastructure: 'Allocated infrastructure',
   labor: 'Labor · per assisted case',
 }
-export function Report({ m }: { m: Metrics }) {
+export function Report({ reports }: { reports: Reports }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [rates, setRates] = useState<Rates>({ ...defaults })
+  const [period, setPeriod] = useState<keyof Reports>('all')
+  const [cohort, setCohort] = useState<keyof Reports['all']>('all')
+  const m = reports[period][cohort]
+  const periods = { all: 'All dates', today: 'Today', week: 'Last 7 days', month: 'Last 30 days' }
+  const groups = { all: 'All imports', fresh: 'Fresh imports', historical: 'Historical imports' }
   const bill = costs(m, rates)
   const cards = [
     {
@@ -88,7 +93,15 @@ export function Report({ m }: { m: Metrics }) {
         ))}
         <span className="see-report">
           <BarChart3 size={19} />
-          Report <ArrowUpRight size={15} />
+          <span>
+            Report
+            {(cohort !== 'all' || period !== 'all') && (
+              <small>
+                {groups[cohort]} · {periods[period]}
+              </small>
+            )}
+          </span>{' '}
+          <ArrowUpRight size={15} />
         </span>
       </button>
       <dialog className="report-modal" ref={dialog} aria-label="Performance report">
@@ -108,10 +121,42 @@ export function Report({ m }: { m: Metrics }) {
           </div>
         </div>
         <div className="report-body">
+          <div className="report-controls">
+            <label>
+              First failed attempt · IST
+              <select value={period} onChange={(e) => setPeriod(e.target.value as keyof Reports)}>
+                {Object.entries(periods).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Import timing
+              <select
+                value={cohort}
+                onChange={(e) => setCohort(e.target.value as keyof Reports['all'])}
+              >
+                {Object.entries(groups).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v} · {count(reports[period][k as keyof Reports['all']].total)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <p className="report-lead">
-            All {count(m.total)} distinct shipments · independent of inbox filters.{' '}
-            {count(m.historical)} arrived in the feed more than 30 minutes after the failed attempt.
+            {count(m.total)} distinct shipments, independent of inbox filters. Fresh imports arrived
+            within 30 minutes of the first failure. Historical imports arrived later. Rescue and
+            timely contact percentages use all shipments in this selection.
           </p>
+          {m.due > 0 && (
+            <p className="timer-warning" role="status">
+              {count(m.due)} silent chats due for a reminder or handoff. Check the scheduled worker
+              if this persists.
+            </p>
+          )}
           <div className="report-hero">
             <div className="hero-metric rescue">
               <small>Provisional rescues</small>
@@ -166,6 +211,7 @@ export function Report({ m }: { m: Metrics }) {
               <div className="ledger-rows">
                 {Object.entries({
                   'Oldest unresolved': duration(m.oldest),
+                  'Follow-ups due': count(m.due),
                   Handoffs: count(m.handoff),
                   'Polite closures': count(m.abuse),
                   'Opt-outs': count(m.opted),
@@ -230,8 +276,7 @@ export function Report({ m }: { m: Metrics }) {
             </div>
             <p
               className={
-                'target-note ' +
-                (bill.per === null ? 'neutral' : bill.per > 10 ? 'over' : 'within')
+                'target-note ' + (bill.per === null ? 'neutral' : bill.per > 10 ? 'over' : 'within')
               }
             >
               {count(m.assisted)} operator-assisted shipments · {amount(bill.labor)} estimated

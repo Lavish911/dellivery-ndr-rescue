@@ -49,13 +49,28 @@ export const normalize = (s: string) =>
     .replace(/[!.,?।]+$/u, '')
     .trim()
 export function isStop(text: string) {
+  // Honour a standalone command inside a sentence, but not "near the bus stop"
+  // or "stop wasting my time". Never use STOP as a return instruction.
+  const command = normalize(text)
+  if (
+    /(?:^|[.,;:!?।]\s*|^(?:no(?: thanks)?|thanks|please)\s+)(?:please\s+)?stop(?:\s+please)?(?:$|[.,;:!?।])/u.test(
+      command,
+    )
+  )
+    return true
+  if (
+    /\bstop (?:all |the |these |your |any |further |sending (?:me )?)(?:messages?|texts?|sms|calls?|updates?|notifications?|contact)\b/u.test(
+      command,
+    )
+  )
+    return true
   if (
     /^(?:please\s+)?stop(?:\s*[,;:।!?]\s*|\s+(?:all|further)\s+(?:calls|messages|contact)\b)|^(?:please\s+)?(?:don't|don’t|do not)\s+(?:text|call|message|contact)\s+me\b/u.test(
       normalize(text),
     )
   )
     return true
-  const t = normalize(text).replace(/[,،]+/gu, ' ').replace(/\s+/g, ' ').trim()
+  const t = command.replace(/[,،]+/gu, ' ').replace(/\s+/g, ' ').trim()
   if (/(?:^|[.!?।]\s*)stop[.!?।](?:\s|$)/u.test(t)) return true
   return /^(?:please )?s[\s.]*t[\s.]*o[\s.]*p(?: please| now)?$|(?:^|\s)(?:stop(?:\s+(?:sending|messaging|texting|contacting|calling|messages|sms|bhejna))|unsubscribe|opt[ -]?out|do not contact|don't message|bhejna band karo|message mat (?:karo|bhejo))\b|(?:मैसेज|संदेश|संपर्क).*(?:बंद|मत|नहीं)|^(?:बंद करो|रोकें)$|(?:செய்தி|தொடர்பு).*(?:வேண்டாம்|நிறுத்த|அனுப்பாதீர்கள்)/u.test(
     t,

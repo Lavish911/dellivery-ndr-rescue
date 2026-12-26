@@ -5,7 +5,9 @@ import { laboratory } from './pilot.ts'
 import { command, operate } from '../server/desk.ts'
 import { inbox, sync } from '../server/sync.ts'
 import { thread } from '../server/conversations.ts'
-import { costs, metrics, pct, defaults, type RecordRow } from '../shared/metrics.ts'
+import { costs, metrics, reports, pct, defaults, type RecordRow } from '../shared/metrics.ts'
+import { savePage } from '../server/sync.ts'
+import { transaction } from '../server/db.ts'
 const dbTest = { skip: !process.env.TEST_DATABASE_URL }
 test('a bounded poll sees a newly appended report on page 40 immediately', dbTest, async () => {
   const c = await lab.open(sample)
@@ -194,6 +196,44 @@ test(
     assert.equal((await inbox(lab.db, c.rt.tenant)).items.length, 3)
   },
 )
+test(
+  'shipment history joins only the same tenant and AWB without mixing active turns',
+  dbTest,
+  async () => {
+    const c = await lab.open(sample)
+    const foreign = await lab.open(sample)
+    await foreign.send('Pay online')
+    await c.send('Tomorrow morning')
+    const second = await transaction(c.rt.db, async (db) => {
+      await savePage(
+        db,
+        c.rt.tenant,
+        'open',
+        ['SYNTHETIC', 'other'].map((awb) => ({
+          awb,
+          ndr_id: 'later-' + awb,
+          attempt_no: 2,
+          attempted_at: '2026-12-22T06:00:00Z',
+          reason: 'ADDRESS_ISSUE',
+          language: 'en',
+          brand: 'Example',
+          status: 'open' as const,
+        })),
+      )
+      return (
+        await db.query("SELECT id FROM conversation WHERE tenant=$1 AND ndr_id='later-SYNTHETIC'", [
+          c.rt.tenant,
+        ])
+      ).rows[0].id
+    })
+    const view = await thread(c.rt, second)
+    assert.equal(view.events.length, 0)
+    assert.equal(view.related.length, 1)
+    assert.equal(view.related[0].attempt_no, 1)
+    assert.match(JSON.stringify(view.related), /morning/)
+    assert.doesNotMatch(JSON.stringify(view.related), /prepaid|Online payment/)
+  },
+)
 test('shipment cohorts deduplicate, supersede rescues and include unsuccessful spend', () => {
   const base: RecordRow = {
     awb: 'A',
@@ -235,6 +275,21 @@ test('shipment cohorts deduplicate, supersede rescues and include unsuccessful s
     [3, 3, 2, 3, 2, 1, 1, 120, 168, 300],
   )
   assert.equal(pct(m.rescued, m.total), '33.33%')
+  const byPeriod = reports(
+    [
+      { ...base, attempted_at: '2026-12-20T18:29Z', historical: true },
+      { ...base, outcome: 'rto', resolved: '2026-12-21T03:00Z' },
+      { ...base, awb: 'B', attempted_at: '2026-12-20T18:30Z' },
+      { ...base, awb: 'C', attempted_at: '2026-11-01T08:00Z', due: true },
+    ],
+    Date.parse('2026-12-21T04:00Z'),
+  )
+  assert.equal(byPeriod.today.all.total, 1)
+  assert.equal(byPeriod.today.fresh.rescued, 1)
+  assert.equal(byPeriod.week.historical.returns, 1)
+  assert.equal(byPeriod.month.all.total, 2)
+  assert.equal(byPeriod.all.all.due, 1)
+  assert.equal(byPeriod.all.all.total, 3)
   assert.equal(pct(1, 10), '10%')
   assert.equal(costs(metrics([]), defaults).per, null)
   assert.deepEqual(costs(m, { model: 1, channel: 1, voice: 2, infrastructure: 5, labor: 3 }), {

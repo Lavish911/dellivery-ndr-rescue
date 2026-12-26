@@ -6,10 +6,30 @@ import { session, RequestError, type Runtime } from './journal.ts'
 import { start, thread, turn } from './conversations.ts'
 import { TmsError } from './tms.ts'
 import { command, operate } from './desk.ts'
+import { waitUntil } from '@vercel/functions'
+import { send } from '@vercel/queue'
 
 let locks: Runtime['locks'] | undefined
 export function runtime(): Runtime {
-  return { ...runtimeConfig(), locks: (locks ??= config(true).db) }
+  return {
+    ...runtimeConfig(),
+    locks: (locks ??= config(true).db),
+    wake:
+      process.env.VERCEL_ENV === 'production'
+        ? (id, delaySeconds, stage) => {
+            waitUntil(
+              send(
+                'ndr-timers',
+                { id },
+                {
+                  delaySeconds,
+                  idempotencyKey: stage + '-' + id,
+                },
+              ).catch(() => console.error('Timer enqueue failed. Scheduled sweep will retry.')),
+            )
+          }
+        : undefined,
+  }
 }
 type Request = IncomingMessage & {
   body?: unknown

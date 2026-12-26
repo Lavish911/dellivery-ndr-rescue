@@ -514,6 +514,15 @@ type Chat = Assignment & {
   available: string[]
   proposal: { date?: string; slot?: string; kind?: string }
   events: { actor: string; kind: string; seq: string; detail: string; at: string; ref: string }[]
+  related: {
+    attempt_no: number
+    attempted_at: string
+    imported_at: string
+    reason: string
+    status: string
+    phase: string
+    events: Omit<Chat['events'][number], 'ref'>[]
+  }[]
 }
 const labels: Record<string, string> = {
   collecting: 'Open',
@@ -590,10 +599,12 @@ const controls: Record<string, string[]> = {
 }
 function Detail({
   c,
+  visible,
   back,
   update,
 }: {
   c: Conversation
+  visible: boolean
   back: () => void
   update: (id: string, phase: string) => void
 }) {
@@ -622,6 +633,7 @@ function Detail({
         passive &&
         prev?.version === value.version &&
         prev?.events.at(-1)?.seq === value.events.at(-1)?.seq &&
+        JSON.stringify(prev.related) === JSON.stringify(value.related) &&
         prev?.phase === value.phase &&
         prev?.mine === value.mine &&
         prev?.reclaimable === value.reclaimable
@@ -635,9 +647,9 @@ function Detail({
   }
   useEffect(() => {
     const ac = new AbortController()
-    void load(ac.signal)
+    if (visible) void load(ac.signal)
     return () => ac.abort()
-  }, [c.id])
+  }, [c.id, visible])
   useEffect(() => {
     if (chat?.events.length) bottom.current?.scrollIntoView({ block: 'nearest' })
   }, [chat])
@@ -650,7 +662,7 @@ function Detail({
     (!kind && c.reason === 'ADDRESS_ISSUE' && !chat?.proposal.date && !chat?.proposal.slot)
   const mutedAddress = kind === 'address' && phase === 'confirming' && !chat?.preview
   useEffect(() => {
-    if (!chat || sending) return
+    if (!chat || sending || !visible) return
     const ac = new AbortController()
     const refresh = () => {
       if (!document.hidden) void load(ac.signal, true)
@@ -662,7 +674,7 @@ function Detail({
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [chat, sending, c.id])
+  }, [chat, sending, c.id, visible])
   async function act(action: string) {
     if (!chat || sending) return
     request.current++
@@ -1062,6 +1074,27 @@ function Detail({
         </div>
         <div className="activity">
           <h3>Delivery activity</h3>
+          {chat?.related.map((attempt, i) => (
+            <details className="related-attempt" key={attempt.attempted_at + '-' + i}>
+              <summary>
+                Same shipment · Attempt {attempt.attempt_no} · {format(attempt.attempted_at, true)}
+              </summary>
+              <p>
+                {reasonName(attempt.reason)} · {labels[attempt.phase] ?? attempt.phase} · TMS{' '}
+                {attempt.status}
+              </p>
+              {attempt.events.map((e) => (
+                <div key={e.seq}>
+                  <strong>
+                    {e.kind.replaceAll('_', ' ')} · {e.actor}
+                  </strong>
+                  <p>{e.detail}</p>
+                  <time>{format(e.at, true)} IST</time>
+                </div>
+              ))}
+              <p>Imported {format(attempt.imported_at, true)} IST</p>
+            </details>
+          ))}
           {chat?.events
             .slice()
             .reverse()
@@ -1124,6 +1157,13 @@ function App() {
   const [data, setData] = useState<Inbox>()
   const [selected, setSelected] = useState(location.hash.slice(1))
   const [mobile, setMobile] = useState(!!location.hash)
+  const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 760px)').matches)
+  useEffect(() => {
+    const layout = matchMedia('(max-width: 760px)')
+    const resize = () => setNarrow(layout.matches)
+    layout.addEventListener('change', resize)
+    return () => layout.removeEventListener('change', resize)
+  }, [])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState(false)
   const revision = useRef('')
@@ -1141,6 +1181,24 @@ function App() {
       if (res.status !== 204) {
         const result: Inbox = await res.json()
         revision.current = result.revision
+        // Pin the initial chat. A live queue re-sort must never move a draft
+        // to a different shipment or silently open the next report.
+        if (!data && !location.hash) {
+          const fresh =
+            result.items.find(
+              (item) =>
+                item.phase === 'collecting' &&
+                item.owner === 'agent' &&
+                !item.contacted &&
+                item.reason === 'FUTURE_DELIVERY_REQUESTED' &&
+                item.language === 'en',
+            ) ??
+            result.items.find(
+              (item) => item.phase === 'collecting' && item.owner === 'agent' && !item.contacted,
+            ) ??
+            result.items.find((item) => item.phase === 'collecting' && item.owner === 'agent')
+          if (fresh) setSelected((prev) => prev || fresh.id)
+        }
         setData(result)
       }
       setError(false)
@@ -1202,7 +1260,7 @@ function App() {
       </header>
       {data && (
         <div className={mobile && current ? 'metrics-host hide-small' : 'metrics-host'}>
-          <Report m={data.metrics} />
+          <Report reports={data.reports} />
         </div>
       )}
       {error && (
@@ -1217,6 +1275,7 @@ function App() {
             <Detail
               key={current.id}
               c={current}
+              visible={mobile || !narrow}
               update={(id, phase) => {
                 void refresh(true)
                 setData(

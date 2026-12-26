@@ -54,7 +54,7 @@ console.log('PASS closed-loop edit and concurrent confirmations, exactly one TMS
 const stopAwb = await fixture('hi')
 const stop = await open(stopAwb)
 await stop('कल शाम')
-assert.equal((await stop('STOP')).length, 1)
+assert.equal((await stop('No thanks, STOP')).length, 1)
 assert.deepEqual(await stop('STOP'), [])
 assert.deepEqual(await stop('Yes'), [])
 const opted = await shipment(stopAwb)

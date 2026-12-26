@@ -1,6 +1,12 @@
 {
   "framework": "vite",
-  "functions": { "api/**/*.ts": { "maxDuration": 180 } },
+  "functions": {
+    "api/timer.ts": {
+      "maxDuration": 180,
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "ndr-timers" }]
+    },
+    "api/**/*.ts": { "maxDuration": 180 }
+  },
   "regions": [
     "bom1"
   ],

@@ -55,6 +55,15 @@ export function Desk({
           </button>
         ) : null}
       </div>
+      {!mine && !inFlight && chat.owner !== 'agent' && (
+        <small className="pause-hint">
+          Automatic replies are paused.{' '}
+          {chat.reclaimable
+            ? 'The assignment expired. Reclaim it to respond.'
+            : 'A desk operator must respond.'}{' '}
+          For a live bot demo, choose Explore cases → Open Hindi chat.
+        </small>
+      )}
       {mine && !inFlight && (
         <>
           <small>

@@ -4,10 +4,12 @@ Use synthetic reports in the [public desk](https://dellivery-ndr-rescue-six.verc
 
 ## First four minutes · Show a rescue
 
+Open **Explore cases** for the verified Hindi correction, recovered booking and desk takeover. For an interactive example, choose **Open Hindi chat**, review the sample text and send it. Correct the rejected PIN and inspect the confirmation. A TMS outage can leave a confirmed change under review. Show the dispatch history and explain what evidence is missing. Never describe an unverified change as a rescue.
+
 1. Open a future delivery case. Ask for tomorrow morning, then change to evening. Show the actual IST date in the latest proposal. If tomorrow is Sunday, pick a valid date in the chat.
 2. Confirm once. Find the dispatch and verified events. Compare the outcome with the [recovered booking](https://dellivery-ndr-rescue-six.vercel.app/#2b585ad3-ef60-40be-8574-96ea462cd42c) where a worker restarted after the TMS committed.
 3. Show the Hindi address example in the [README](../README.md). An unserviceable PIN stops the change. The sender sees the corrected address for confirmation. The audit history stays masked.
-4. Open the report. Describe the difference between a verified change today and a parcel actually delivered on the next run.
+4. Open the report. Compare fresh and historical imports over the same IST period. Describe the difference between a verified change today and a parcel actually delivered on the next run. Explain how a late reminder still leaves a full response window and how both workers check the same stored state.
 
 ## Minutes 4–10 · Trace a customer's confirmation
 

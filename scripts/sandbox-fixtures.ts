@@ -27,10 +27,39 @@ export async function sandbox(path: string, body?: object) {
   }
   throw Error('Sandbox fixture retry limit')
 }
-export async function fixture(language = 'en') {
+// An isolated tenant can still exercise real reads and writes when the
+// sandbox's synthetic shipment generator is down. Never use a demo key.
+const used = new Set<string>()
+export async function fixture(language = 'en', reason_code = 'FUTURE_DELIVERY_REQUESTED') {
+  if (process.env.USE_SEEDED_NDR === 'true') {
+    for (let page = 1; page <= 12; page++) {
+      const batch = await sandbox('ndr?status=open&per_page=50&page=' + page)
+      for (const row of batch.data) {
+        if (
+          row.reason_code !== reason_code ||
+          row.customer.preferred_language !== language ||
+          used.has(row.awb)
+        )
+          continue
+        const view = await sandbox('shipments/' + encodeURIComponent(row.awb))
+        if (
+          view.status !== 'NDR' ||
+          view.opted_out ||
+          view.next_attempt ||
+          view.payment_mode !== 'COD' ||
+          view.timeline.some((e: { event: string }) => e.event === 'ADDRESS_UPDATED')
+        )
+          continue
+        used.add(row.awb)
+        return z.string().parse(row.awb)
+      }
+      if (!batch.next_page) break
+    }
+    throw Error('No matching isolated seed shipment')
+  }
   return z.object({ awb: z.string() }).parse(
     await sandbox('sandbox/ndr', {
-      reason_code: 'FUTURE_DELIVERY_REQUESTED',
+      reason_code,
       language,
       customer_name: 'Test Customer',
     }),

@@ -16,8 +16,15 @@ import { phrase } from './messages.ts'
 import { policy } from './brands.ts'
 const minutes = (s: string | undefined, fallback: number) =>
   Number.isInteger(Number(s)) && Number(s) > 0 ? Number(s) : fallback
-const reminder = minutes(process.env.REMINDER_MINUTES, 30)
+export const reminder = minutes(process.env.REMINDER_MINUTES, 30)
 const transfer = Math.max(reminder + 1, minutes(process.env.HANDOFF_MINUTES, 90))
+// A late reminder still gets a full response window. Both schedulers use the
+// persisted reminder time, so a concurrent retry cannot skip straight to handoff.
+export const responseWindow = transfer - reminder
+
+export function armReminder(rt: Runtime, id: string) {
+  rt.wake?.(id, reminder * 60, 'reminder')
+}
 
 export async function openChannel(c: PoolClient, chat: Chat, now: Date) {
   if (
@@ -38,6 +45,7 @@ export async function openChannel(c: PoolClient, chat: Chat, now: Date) {
     'started',
     'Opening posted to chat · reminder armed',
   )
+  return true
 }
 
 function due(chat: Chat, now: Date) {
@@ -53,9 +61,8 @@ function due(chat: Chat, now: Date) {
     const age = (now.getTime() - chat.attempted_at.getTime()) / 60000
     return chat.version === 0 && age >= 0 && age < transfer ? 'opening' : null
   }
-  const age = (now.getTime() - chat.opened_at.getTime()) / 60000
-  if (age >= transfer) return 'handoff'
-  if (age >= reminder && !chat.reminded_at) return 'reminder'
+  if (chat.reminded_at) return +now - +chat.reminded_at >= responseWindow * 60000 ? 'handoff' : null
+  if (+now - +chat.opened_at >= reminder * 60000) return 'reminder'
   return null
 }
 export async function followUp(rt: Runtime, id: string) {
@@ -63,7 +70,7 @@ export async function followUp(rt: Runtime, id: string) {
     const chat = await loadChat(rt.db, rt.tenant, id)
     if (!due(chat, clock(rt))) return 'skipped'
     const view = await inspect(rt, chat.awb)
-    return transaction(rt.db, async (c) => {
+    const result = await transaction(rt.db, async (c) => {
       const current = await loadChat(c, rt.tenant, id, true)
       const now = clock(rt),
         action = due(current, now),
@@ -103,7 +110,26 @@ export async function followUp(rt: Runtime, id: string) {
       await event(c, id, trace, 'agent', 'reminder', phrase(current.locale, 'reminder'))
       return 'reminder'
     })
+    if (result === 'opening') armReminder(rt, id)
+    if (result === 'reminder') rt.wake?.(id, responseWindow * 60, 'handoff')
+    return result
   })
+}
+
+// Queue deliveries carry only an internal UUID. Resolve the correct key from
+// storage, and ignore deleted or expired evaluation sessions.
+export async function wakeChat(rt: Runtime, id: string) {
+  const {
+    rows: [row],
+  } = await rt.db.query(
+    `SELECT c.tenant,e.handle FROM conversation c LEFT JOIN eval_session e
+       ON e.conversation_id=c.id AND e.expires_at>now() WHERE c.id=$1`,
+    [id],
+  )
+  if (!row) return 'skipped'
+  if (row.tenant === rt.tenant) return followUp(rt, id)
+  if (!row.handle) return 'skipped'
+  return followUp((await session(rt, row.handle)).rt, id)
 }
 
 export async function sweep(rt: Runtime, includeSessions = true) {
@@ -112,11 +138,11 @@ export async function sweep(rt: Runtime, includeSessions = true) {
  JOIN ndr n USING(tenant,ndr_id) LEFT JOIN eval_session e ON e.conversation_id=c.id
  WHERE (c.tenant=$1 OR ($5 AND e.expires_at>now())) AND n.status='open'
  AND c.owner='agent' AND c.phase='collecting' AND c.replied_at IS NULL
- AND (c.opened_at <= $2::timestamptz - make_interval(mins=>CASE WHEN c.reminded_at IS NULL THEN $3::int ELSE $4::int END)
+ AND (coalesce(c.reminded_at,c.opened_at) <= $2::timestamptz - make_interval(mins=>CASE WHEN c.reminded_at IS NULL THEN $3::int ELSE $4::int-$3::int END)
    OR (c.opened_at IS NULL AND c.version=0 AND c.tenant=$1 AND n.attempted_at <= $2
        AND n.attempted_at > $2::timestamptz - make_interval(mins=>$4::int)))
  AND NOT EXISTS(SELECT 1 FROM suppression s WHERE s.tenant=n.tenant AND s.contact_tag=coalesce(n.contact_tag,n.awb))
- ORDER BY coalesce(c.opened_at,n.attempted_at),c.id LIMIT 12`,
+ ORDER BY (c.opened_at IS NULL),coalesce(c.opened_at,n.attempted_at),c.id LIMIT 12`,
     [rt.tenant, clock(rt), reminder, transfer, includeSessions],
   )
   const stats = { opening: 0, reminder: 0, handoff: 0, skipped: 0, failed: 0 }

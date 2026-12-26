@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { laboratory, type Input } from './pilot.ts'
 import { turn } from '../server/conversations.ts'
 import { permitted, policy } from '../server/brands.ts'
-import { sweep } from '../server/timers.ts'
+import { sweep, wakeChat } from '../server/timers.ts'
 import { maintain } from '../server/maintenance.ts'
 import { phrase } from '../server/messages.ts'
 import { opener } from '../server/opener.ts'
@@ -17,6 +17,80 @@ const base: Input = {
   city: 'Lucknow',
 }
 const options = { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL required' }
+test(
+  'a delayed worker reminds once and leaves a full reply window before handoff',
+  options,
+  async () => {
+    const c = await lab.open(base)
+    const jobs: [number, string][] = []
+    c.rt.wake = (_, seconds, stage) => jobs.push([seconds, stage])
+    c.advance(240)
+    await Promise.all([sweep(c.rt, false), wakeChat(c.rt, c.id), c.tick()])
+    assert.deepEqual(jobs, [[3600, 'handoff']])
+    c.advance(59)
+    assert.equal(await c.tick(), 'skipped')
+    c.advance(1)
+    await Promise.all([sweep(c.rt, false), wakeChat(c.rt, c.id)])
+    const events = (await c.read()).events.map((e) => e.kind)
+    assert.deepEqual(events, ['started', 'reminder', 'handoff'])
+    assert.equal(c.writes.length, 0)
+  },
+)
+test(
+  'targeted wake resolves the right session and skips replies and revoked sessions',
+  options,
+  async () => {
+    const c = await lab.open(base)
+    const other = await lab.open(base)
+    c.advance(35)
+    assert.equal(await wakeChat({ ...c.rt, tenant: other.rt.tenant }, c.id), 'reminder')
+    await c.send('Stop the messages')
+    c.advance(100)
+    assert.equal(await wakeChat(c.rt, c.id), 'skipped')
+    await lab.db.query('DELETE FROM eval_session WHERE conversation_id=$1', [c.id])
+    assert.equal(await wakeChat(other.rt, c.id), 'skipped')
+    assert.equal((await other.read()).events.length, 1)
+  },
+)
+test(
+  'action-specific consent is limited to the pending proposal and recovers lost writes',
+  options,
+  async () => {
+    for (const [request, answer, action] of [
+      ['Nobody ordered it', 'Yes, return it', 'rto'],
+      ['Pay online', 'Yes, send the link', 'payment-mode'],
+      ['परसों शाम', 'हाँ समय पक्का करें', 'reattempt'],
+      ['ஆன்லைனில் செலுத்த', 'ஆம் இணைப்பை அனுப்புங்கள்', 'payment-mode'],
+      ['Wapas bhejo', 'Haan wapas bhej do', 'rto'],
+    ]) {
+      const c = await lab.open(base, 'lost')
+      const [proposal] = await c.send(request)
+      if (request === 'Nobody ordered it') assert.match(proposal, /others at home/)
+      assert.equal(c.writes.length, 0)
+      await Promise.all([c.send(answer), c.send(answer)])
+      assert.deepEqual(
+        c.writes.map((w) => w.action),
+        [action],
+      )
+    }
+    for (const text of [
+      'Yes, send the link',
+      'Yes, book it',
+      'Yes, return it if I get a refund',
+      'Yes, cancel that slot',
+    ]) {
+      const c = await lab.open(base)
+      await c.send('Return it')
+      await c.send(text)
+      assert.equal(c.writes.length, 0)
+    }
+  },
+)
+test('Hinglish timing survives English politeness', options, async () => {
+  const c = await lab.open(base)
+  assert.match((await c.send('Kal shaam ko please'))[0], /shaam/)
+  assert.equal((await c.read()).locale, 'hinglish')
+})
 test('a different browser cannot read or authorize a private address draft', options, async () => {
   const c = await lab.open(base)
   const a = await turn(c.rt, c.id, 'Unit 44, Demo Lane, near Mock Plaza, pin 110016', 0)
@@ -245,6 +319,11 @@ test(
       'कल शाम नहीं',
       'நாளை காலை முடியாது',
       "I don't want to cancel",
+      "Don't send it back",
+      'Do not send the parcel back',
+      'Please don’t reschedule Monday evening',
+      'I want to keep it',
+      'Yes but cancel that slot',
       'wapas mat bhejo',
       'वापस नहीं भेजना',
       'திருப்பி அனுப்ப வேண்டாம்',
@@ -266,6 +345,9 @@ test(
     for (const text of [
       'STOP, tomorrow evening',
       'Please stop all messages',
+      'No thanks, STOP',
+      'Stop the messages',
+      'Please stop these notifications',
       'Do not contact me again',
     ]) {
       const c = await lab.open(base)

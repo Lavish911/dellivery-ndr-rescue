@@ -24,7 +24,7 @@ import { phrase } from './messages.ts'
 import { readAddress, unpack, protect, confirmation, missing, addressSchema } from './address.ts'
 import { serviceability } from './transport.ts'
 import { opener } from './opener.ts'
-import { openChannel } from './timers.ts'
+import { armReminder, openChannel } from './timers.ts'
 import type { Chat } from './journal.ts'
 
 export async function start(rt: Runtime, awb: string, key: string) {
@@ -44,7 +44,8 @@ export async function start(rt: Runtime, awb: string, key: string) {
       ])
     ).rows[0].id as string
   })
-  return serialized(target, id, () =>
+  let opened = false
+  const result = await serialized(target, id, () =>
     transaction(rt.db, async (c) => {
       const chat = await loadChat(c, tenant, id, true)
       if (chat.status !== 'open') throw new RequestError(409, 'Shipment closed')
@@ -55,10 +56,12 @@ export async function start(rt: Runtime, awb: string, key: string) {
         chat.stopped ||
         chat.owner !== 'agent' ||
         ['stopped', 'closed', 'updated', 'prepaid', 'review'].includes(chat.phase)
-      if (!silent) await openChannel(c, chat, clock(rt))
+      if (!silent) opened = !!(await openChannel(c, chat, clock(rt)))
       return { conversation_id: handle, messages: silent ? [] : [{ text: chat.opening }] }
     }),
   )
+  if (opened) armReminder(target, id)
+  return result
 }
 
 type Decision = { messages?: { text: string }[]; run?: boolean; receipt?: string }
@@ -129,21 +132,23 @@ export async function turn(
       const log = (actor: string, kind: string, detail: string) =>
         event(c, id, trace, actor, kind, detail)
       const summary =
-        intent === 'schedule' || intent === 'accept'
-          ? parsed.summary
-          : intent === 'address'
-            ? 'Address details withheld'
-            : intent === 'stop'
-              ? 'STOP'
-              : intent === 'return'
-                ? 'Return requested'
-                : intent === 'prepaid'
-                  ? 'Online payment requested'
-                  : intent === 'decline'
-                    ? 'Change requested'
-                    : intent === 'language'
-                      ? 'Language · ' + locale
-                      : 'Private message · ' + intent
+        intent === 'accept'
+          ? 'Yes'
+          : intent === 'schedule'
+            ? parsed.summary
+            : intent === 'address'
+              ? 'Address details withheld'
+              : intent === 'stop'
+                ? 'STOP'
+                : intent === 'return'
+                  ? 'Return requested'
+                  : intent === 'prepaid'
+                    ? 'Online payment requested'
+                    : intent === 'decline'
+                      ? 'Change requested'
+                      : intent === 'language'
+                        ? 'Language · ' + locale
+                        : 'Private message · ' + intent
       const local: Record<string, string> | undefined =
         locale === 'hi'
           ? {
@@ -392,14 +397,28 @@ export async function thread(
   operator?: string,
   token?: string,
 ) {
-  return transaction(rt.db, async (c) => {
+  let opened = false
+  const result = await transaction(rt.db, async (c) => {
     const chat = await loadChat(c, rt.tenant, id, true)
     if (open && chat.status === 'open' && !chat.stopped && chat.phase === 'collecting')
-      await openChannel(c, chat, clock(rt))
+      opened = !!(await openChannel(c, chat, clock(rt)))
     const { rows: entries } = await c.query(
       `SELECT seq,actor,kind,detail,at,left(trace::text,8) AS ref
     FROM chat_event WHERE conversation_id=$1 ORDER BY seq`,
       [id],
+    )
+    // Keep the actionable conversation separate. Related attempts include
+    // masked journal entries only, never another customer's private preview.
+    const { rows: related } = await c.query(
+      `SELECT n.attempt_no,n.attempted_at,n.imported_at,n.reason,n.status,
+              coalesce(other.phase,n.status) AS phase,
+              coalesce((SELECT json_agg(json_build_object(
+                  'kind',e.kind,'actor',e.actor,'detail',e.detail,'at',e.at,'seq',e.seq::text)
+                  ORDER BY e.seq DESC) FROM chat_event e WHERE e.conversation_id=other.id),'[]') AS events
+       FROM ndr n LEFT JOIN conversation other USING(tenant,ndr_id)
+       WHERE n.tenant=$1 AND n.awb=$2 AND n.ndr_id<>$3
+       ORDER BY n.attempted_at DESC,n.attempt_no DESC`,
+      [rt.tenant, chat.awb, chat.ndr_id],
     )
     return {
       version: chat.version,
@@ -417,7 +436,10 @@ export async function thread(
       proposal: { kind: chat.proposal.kind, date: chat.proposal.date, slot: chat.proposal.slot },
       locale: chat.locale,
       events: entries,
+      related,
       available: choices(clock(rt)),
     }
   })
+  if (opened) armReminder(rt, id)
+  return result
 }

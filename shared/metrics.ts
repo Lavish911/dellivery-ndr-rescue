@@ -13,6 +13,7 @@ export type RecordRow = {
   handoff: boolean
   abuse: boolean
   historical: boolean
+  due?: boolean
 }
 export type Rates = {
   model: number
@@ -46,7 +47,8 @@ export function metrics(rows: RecordRow[], now = Date.now()) {
     opted = 0,
     abuse = 0,
     handoff = 0,
-    overdue = 0
+    overdue = 0,
+    due = 0
   const times: number[] = [],
     ages: number[] = []
   for (const g of groups.values()) {
@@ -63,6 +65,7 @@ export function metrics(rows: RecordRow[], now = Date.now()) {
     if (g.some((r) => r.opted)) opted++
     if (g.some((r) => r.abuse)) abuse++
     if (g.some((r) => r.handoff)) handoff++
+    if (g.some((r) => r.due)) due++
     for (const r of g) {
       outbound += r.outbound
       manual += r.manual
@@ -104,12 +107,47 @@ export function metrics(rows: RecordRow[], now = Date.now()) {
     abuse,
     handoff,
     overdue,
+    due,
     median: quantile(0.5),
     p90: quantile(0.9),
     oldest: ages.length ? Math.max(...ages) : null,
   }
 }
 export type Metrics = ReturnType<typeof metrics>
+
+// Bucket by the first failed attempt in India. Keep every subsequent event
+// for the AWB, including a later return that supersedes a provisional rescue.
+export function reports(rows: RecordRow[], now = Date.now()) {
+  const first = new Map<string, RecordRow>()
+  for (const row of rows) {
+    const prev = first.get(row.awb)
+    if (!prev || time(row.attempted_at) < time(prev.attempted_at)) first.set(row.awb, row)
+  }
+  const day = 86400000
+  const offset = 330 * 60000
+  const midnight = Math.floor((now + offset) / day) * day - offset
+  function period(start: number) {
+    const group = rows.filter((r) => time(first.get(r.awb)!.attempted_at) >= start)
+    return {
+      all: metrics(group, now),
+      fresh: metrics(
+        group.filter((r) => !first.get(r.awb)!.historical),
+        now,
+      ),
+      historical: metrics(
+        group.filter((r) => first.get(r.awb)!.historical),
+        now,
+      ),
+    }
+  }
+  return {
+    all: period(-Infinity),
+    today: period(midnight),
+    week: period(midnight - 6 * day),
+    month: period(midnight - 29 * day),
+  }
+}
+export type Reports = ReturnType<typeof reports>
 export function costs(m: Metrics, r: Rates) {
   const spend = r.model + r.voice + r.infrastructure + r.channel * m.outbound
   const labor = r.labor * m.assisted

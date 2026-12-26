@@ -29,6 +29,7 @@ export type Conversation = {
 }
 export type Inbox = {
   metrics: import('./metrics').Metrics
+  reports: import('./metrics').Reports
   revision: string
   lastSync: string | null
   items: Conversation[]

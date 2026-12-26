@@ -1,4 +1,5 @@
-import { metrics } from '../shared/metrics.ts'
+import { reports } from '../shared/metrics.ts'
+import { reminder, responseWindow } from './timers.ts'
 import type { Pool, PoolClient } from 'pg'
 import { opener } from './opener.ts'
 import type { Feed, Page, Report } from './tms.ts'
@@ -125,10 +126,14 @@ export async function inbox(db: Pool, tenant: string) {
       coalesce(abuse,false) AS abuse,coalesce(manual,0) AS manual,
       coalesce(sends,0)+(coalesce(opened_at,first_contact) IS NOT NULL)::int AS outbound,
       (imported_at>attempted_at+interval '30 minutes') AS historical,
+      (NOT opted AND status='open' AND owner='agent' AND phase='collecting'
+        AND replied_at IS NULL AND opened_at IS NOT NULL AND
+        coalesce(reminded_at,opened_at) <= now() - make_interval(mins=>CASE
+           WHEN reminded_at IS NULL THEN $2::int ELSE $3::int END)) AS due,
       (status='open' OR phase IN ('scheduled','review','writing','stopped','updated','prepaid','returned','handoff','closed')) AS visible
     FROM cases c LEFT JOIN events e ON e.conversation_id=c.id LEFT JOIN jobs j ON j.conversation_id=c.id
     ORDER BY CASE WHEN NOT opted AND phase IN ('handoff','draft','consented','review') THEN 0 WHEN NOT opted AND phase IN ('collecting','confirming','writing') THEN 1 ELSE 2 END,attempted_at DESC,awb`,
-    [tenant],
+    [tenant, reminder, responseWindow],
   )
   const cursor = await db.query('SELECT last_complete FROM sync_cursor WHERE tenant=$1', [tenant])
   const items = rows
@@ -162,9 +167,11 @@ export async function inbox(db: Pool, tenant: string) {
         contacted: !!opened,
       }),
     )
+  const cohorts = reports(rows)
   return {
     items,
-    metrics: metrics(rows),
+    metrics: cohorts.all.all,
+    reports: cohorts,
     lastSync: cursor.rows[0]?.last_complete ?? null,
     mode: 'live',
   }

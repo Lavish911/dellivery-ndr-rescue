@@ -1,3 +1,13 @@
+# Pre-submission checks · 26 December 2026
+
+The local production build and 51 tests passed with no skips. The 300-case replay matched [the aggregate report](replay.json) exactly, including 224 simulated effects, zero duplicates and zero wrong or premature effects. The first run of the revised intent rules missed six Hindi polite closures. Restricting the negation guard to delivery-specific phrases restored those cases. The checks cover action-specific consent, denied requests, opt-out variants, late wake-ups, competing workers, an IST date boundary and an isolated shipment history across reports.
+
+The desktop opened an agent-controlled chat. The report split fresh and historical imports and reconciled both counts to the full period. Browser checks covered 320, 375, 760, 768, 1024 and 1440 pixels.
+
+**Live sandbox boundary** · Tenant and fixture creation returned HTTP 500 repeatedly. Using existing synthetic shipments on separate test keys, the local service read shipments, checked PINs, handled a rejected return, closed abuse, suppressed contact after STOP and passed a real-time reminder test. Two competing workers produced one reminder at one minute, then one handoff at two minutes with no booking. Production uses the longer 30-minute reminder and 60-minute response window.
+
+During the local integration run the upstream service returned HTTP 500 on all four attempts per operation for address, slot, return, prepaid and opt-out. The service persisted each uncertain operation for review. No shipment change was claimed as verified. Local suppression still blocked further replies. Recheck the sandbox using isolated keys before reporting a fresh successful upstream write. Earlier successful integration runs below are dated separately.
+
 # Day 5 release verification · 22 December 2026
 
 The [implementation](https://github.com/Lavish911/dellivery-ndr-rescue/commit/fbd7be8d4d84a0b3a39f840b314e1b29e332ee05) passed [GitHub CI](https://github.com/Lavish911/dellivery-ndr-rescue/actions/runs/51121051214). The local build passed with 46 tests and zero skips. The [replay report](replay.json) matched a fresh run byte for byte. All 300 supplied cases passed both outcome and strict checks with 224 simulated mutations, zero duplicates and zero wrong or premature effects. The 130 distinct message sequences are development examples. Hidden conversation accuracy remains unknown.

@@ -23,6 +23,7 @@ export function interpret(text: string, chat: Chat, now: Date) {
     )
       p.locale = 'hinglish'
     else if (
+      p.locale !== 'hinglish' &&
       /\b(?:pay online|link|want|never|it is|address is|can i|you|cricket|send|have|correct|instead|company|refund|please|wrong|return|human)\b/.test(
         s,
       )
@@ -31,6 +32,15 @@ export function interpret(text: string, chat: Chat, now: Date) {
   }
   function decide() {
     if (p.intent === 'stop') return 'stop'
+    if (
+      /\b(?:don['’]?t|do not|never|not|no need to) (?:want (?:you )?to |please )?(?:send (?:it |this |the (?:parcel|order|package) )?back|reschedule|rebook|book|send (?:me )?(?:the |a )?(?:payment )?link|change (?:it |the slot|the date)|switch to prepaid)\b/u.test(
+        s,
+      ) ||
+      /\b(?:keep (?:it|the parcel|the order)|cancel (?:that |my |this |the )?(?:slot|reschedule|change|request|update)|(?:mat|nahi|nhi) (?:bhejo|karna|wapas)|(?:link|payment) mat bhej\w*)\b|वापस (?:मत|नहीं)|मत भेज|रद्द मत|திருப்பி அனுப்பாத/u.test(
+        s,
+      )
+    )
+      return 'decline'
     if (
       /\b(?:don['’]?t|do not|never|no) (?:want to )?(?:cancel|return|refuse|switch|pay online)|\b(?:cancel|return|wapas|vaapas) (?:mat|nahi|nhi)\b|वापस (?:नहीं|मत)|रद्द (?:नहीं|मत)|திருப்பி அனுப்ப வேண்டாம்/u.test(
         s,
@@ -67,13 +77,56 @@ export function interpret(text: string, chat: Chat, now: Date) {
       )
     )
       return 'redirect'
+    // An explicit yes plus an action only confirms that exact pending action.
+    // An edit, condition or new action must go through a new proposal.
+    if (chat.phase === 'confirming') {
+      const answer = s
+        .replace(/[,،]\s*/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+      if (chat.proposal.kind && /\bbook it\b/.test(answer)) return 'decline'
+      if (
+        chat.proposal.kind === 'rto' &&
+        /^(?:(?:yes|ok|okay) (?:please )?(?:return (?:it|the parcel|the order)|send (?:it |the parcel )?back|cancel (?:it|the order)|confirm (?:the )?return)|haan (?:wapas bhej do|return kar do)|हां वापस भेज दो|हाँ वापस भेज दीजिए|ஆம் திருப்பி அனுப்புங்கள்)$/u.test(
+          answer,
+        )
+      )
+        return 'accept'
+      if (
+        chat.proposal.kind === 'payment-mode' &&
+        /^(?:(?:yes|ok|okay) (?:please )?(?:send (?:me )?(?:the |a )?(?:payment |upi )?link|switch to prepaid|pay online)|haan (?:payment )?link bhej do|हाँ लिंक भेजें|हां लिंक भेज दो|ஆம் இணைப்பை அனுப்புங்கள்)$/u.test(
+          answer,
+        )
+      )
+        return 'accept'
+      if (
+        !chat.proposal.kind &&
+        chat.proposal.date &&
+        chat.proposal.slot &&
+        /^(?:yes (?:please )?(?:book|confirm) (?:it|that slot|the slot)|haan book kar do|हाँ समय पक्का करें|ஆம் நேரத்தை உறுதி செய்)$/u.test(
+          answer,
+        )
+      )
+        return 'accept'
+      if (
+        chat.proposal.kind === 'address' &&
+        /^(?:yes (?:the )?address is correct|haan pata sahi hai|हाँ पता सही है|ஆம் முகவரி சரி)$/u.test(
+          answer,
+        )
+      )
+        return 'accept'
+    }
     if (
       p.intent === 'accept' ||
       /^(?:हाँ|हां)[, ]*पुष्टि(?: करता हूँ| करती हूँ)?$|^पुष्टि करें$|^ஆம் உறுதி$|^haan kar do$/.test(s)
     )
       return 'accept'
-    if (/cancel (?:this |the )?(?:change|reschedule|slot|update|request)/iu.test(s))
-      return 'decline'
+    if (
+      /\b(?:nobody|no[ -]?one|none of us)(?: (?:at home|in my (?:family|house)))? (?:ordered|placed|recognizes?)\b|\bi (?:haven['’]?t|never|didn['’]?t|did not) (?:ever )?(?:order|place)\b/u.test(
+        s,
+      )
+    )
+      return 'unrecognized'
     if (
       /(?:never|didn['’]?t|did not|haven['’]?t) (?:place|order)|not (?:my order|ordered)|order (?:hi )?n(?:ahi|hi) kiya|ऑर्डर नहीं|ऑर्डर ही नहीं|आर्डर नहीं|ஆர்டர் செய்யவில்லை|ஆர்டர் பண்ணவில்லை/.test(
         s,

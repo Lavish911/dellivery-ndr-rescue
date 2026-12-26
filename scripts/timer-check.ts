@@ -35,10 +35,11 @@ try {
   })
   const count = async (kind: string) =>
     (await thread(rt, id)).events.filter((e) => e.kind === kind).length
+  if (process.env.USE_SEEDED_NDR === 'true') await thread(rt, id, true)
   await sweep(rt, false)
   assert.equal(await count('started'), 1)
   assert.equal(await count('reminder'), 0)
-  console.log('PASS fresh sandbox NDR opened without a browser')
+  console.log('PASS one sandbox opener before the timer')
   await sleep(61000)
   await Promise.all([sweep(rt, false), sweep(rt, false)])
   assert.equal(await count('reminder'), 1)
